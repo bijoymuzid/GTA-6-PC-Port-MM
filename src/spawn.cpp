@@ -11,7 +11,9 @@
 #include <string>
 
 #include "main.h"      // ViceHook SDK
+#include "natives.h"   // native wrappers (vh::invoke)
 #include "wallet.h"    // wallet::game::enabled()
+#include "items.h"     // items::label (the Done text)
 #include "spawn.h"
 
 namespace spawn {
@@ -148,9 +150,117 @@ uint32_t tokenFor(uint64_t prog, uint64_t typeHash) {
   return token;
 }
 
+// The engine pin helper (RVA kRvaPin): holder is a 4-cell out block, task the weak task object.
+// Guarded: a fault here is the fault that disables the item give.
+bool callPin(uint64_t* holder, uint64_t task) {
+  __try {
+    auto* fn = reinterpret_cast<void(*)(void*, void*)>(static_cast<uint8_t*>(getGameBase()) + kRvaPin);
+    fn(holder, reinterpret_cast<void*>(task));
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+// The engine unpin helper (RVA kRvaUnpin). Always called exactly once after the poll loop.
+void callUnpin(uint64_t* holder) {
+  __try {
+    auto* fn = reinterpret_cast<void(*)(void*, void*)>(static_cast<uint8_t*>(getGameBase()) + kRvaUnpin);
+    fn(holder, nullptr);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    logLine("Drop100K: items off: unpin faulted");
+  }
+}
+
+// Status byte of a pinned task (byte 2 of the qword at object+0x10); 0 when the object is unreadable.
+int taskStatus(uint64_t at) {
+  __try {
+    if (at == 0) return 0;
+    return static_cast<int>(((*reinterpret_cast<const uint64_t*>(at + 0x10)) >> 16) & 0xFFu);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return 0;
+  }
+}
+
 }  // namespace
 
-// ---- Task 3 stubs (replaced by Tasks 4b / 5a) -----------------------------------------------
+// ---- Item give (Task 4b) -----------------------------------------------------------------------
+// True when the inventory count of `hash` rose. result carries the Done-screen text ("+N <label>",
+// "refused ...", "items off: ..."). A fault anywhere sets gItemOff and disables only this feature.
+bool giveItem(uint32_t hash, int count, std::string& result) {
+  if (!wallet::game::enabled() || !gItemNative || gItemOff) { result = "items off"; return false; }
+  const uint64_t now = GetTickCount64();
+  if (now - gLastAction < 2000ull) { result = "wait..."; return false; }
+
+  // Before-count (natives; init() checked they exist).
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(ped);
+  const int before = INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID(inv, hash, FALSE);
+
+  // Task-type token of the running script program.
+  const uint64_t prog = currentProgram();
+  char line[160];
+  if (prog != 0) {
+    std::snprintf(line, sizeof(line), "Drop100K: program at %p (tls slot %d)", reinterpret_cast<void*>(prog), gProgramSlot);
+    line[sizeof(line) - 1] = '\0';
+    logLine(line);
+  }
+  const uint32_t token = tokenFor(prog, kGiveTypeHash);
+  if (token == 0) {
+    gItemOff = true;
+    result = (prog == 0) ? "items off: script program not found" : "items off: task type not found";
+    return false;
+  }
+
+  // The give: a weak task object comes back (Entity is pushed as two cells by vh::invoke).
+  const Any task = WEAPON::VI_GIVE_ITEM_TO_PED_ASYNC(ped, (Any)0, (Any)0, (Any)hash,
+                                             static_cast<uint64_t>(static_cast<uint32_t>(count)) | 0xFFFFFFFF00000000ull,
+                                             kGiveReason, (Any)2, (Any)0, static_cast<int>(token));
+  gLastAction = GetTickCount64();
+
+  // Pin it so the engine keeps the task alive while we poll.
+  uint64_t holder[4] = {0, 0, 0, 0};
+  if (task == 0 || !readable(task, 0x40)) {
+    result = "items off: no task came back";
+    gItemOff = true;
+    return false;
+  }
+  if (!callPin(holder, task) || (static_cast<uint32_t>(holder[0]) == 0)) {
+    gItemOff = true;
+    result = "items off: pin failed";
+    return false;
+  }
+
+  // Poll: status is byte 2 of the qword at task+0x10; 5 = done, other >= 5 = refused.
+  int status = 0;
+  for (int frame = 0; frame < kGiveFrames; ++frame) {
+    const uint64_t at = resolveStrong(static_cast<uint32_t>(holder[0]));
+    status = taskStatus(at);
+    if (status >= 5) break;
+    WAIT(0);
+  }
+  // Unpin always, exactly once, here - after the poll, never before the task reached status >= 5
+  // on its own (releasing early crashed the game in Kerosene's tests).
+  callUnpin(holder);
+
+  const int after = INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID(inv, hash, FALSE);
+  std::snprintf(line, sizeof(line), "Drop100K: give %08X x%d: before %d after %d (status %u)", hash, count, before, after,
+                static_cast<unsigned>(status));
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+
+  if (after > before) {
+    const int abs = items::indexOf(hash);
+    result = std::string("+") + std::to_string(after - before) + " "
+            + ((abs >= 0) ? items::label(abs) : std::to_string(hash));
+    return true;
+  }
+  if (status >= 6) { result = std::string("refused (status ") + std::to_string(status) + ")"; return false; }
+  result = (after == before) ? "refused: count unchanged" : "refused";
+  return false;
+}
+
+// ---- Task 3 stubs (replaced by Task 5a) ------------------------------------------------------
 bool init(char* why, int whyLen) {
   if (why != nullptr && whyLen > 0) {
     int i = 0;
@@ -160,7 +270,6 @@ bool init(char* why, int whyLen) {
   }
   return false;
 }
-bool giveItem(uint32_t, int, std::string& result) { result = "not wired"; return false; }
 bool spawnVehicle(int, std::string& result) { result = "not wired"; return false; }
 int removeSpawned(std::string& result) { result = "not wired"; return 0; }
 int spawnedCount() { return 0; }

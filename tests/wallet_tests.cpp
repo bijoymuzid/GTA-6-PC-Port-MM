@@ -147,6 +147,7 @@ int main() {
     bool ok = true;
     for (int i = 0; i < items::kCount; ++i) {
       if (items::hash(i) == 0) ok = false;
+      if (items::indexOf(items::hash(i)) != i) ok = false;   // hashes are unique: the lookup is the inverse
       if (i + 1 < items::kCount && items::kList[i].cat == items::kList[i + 1].cat
           && !(std::strcmp(items::label(i), items::label(i + 1)) < 0)) ok = false;
     }

@@ -99,4 +99,9 @@ namespace items {
   }
   inline const char* label(int abs) { return (abs >= 0 && abs < kCount) ? kList[abs].label : ""; }
   inline uint32_t hash(int abs) { return (abs >= 0 && abs < kCount) ? kList[abs].hash : 0u; }
+  inline int indexOf(uint32_t h) {             // kList index of the row with this hash (-1 when none)
+    for (int i = 0; i < kCount; ++i)
+      if (kList[i].hash == h) return i;
+    return -1;
+  }
 }
