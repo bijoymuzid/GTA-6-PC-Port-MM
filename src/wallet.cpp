@@ -316,9 +316,26 @@ int64_t firstStackQuantity(std::string& reason) {
   return qty;
 }
 
-// Task 2 stubs - replaced by the real F8/F7 paths in Task 3b.
-long long fillBank(std::string& r) { r = "not wired"; return 0; }
-long long fixBank(std::string& r) { r = "not wired"; return 0; }
+// F8: fill checking to wallet::kSafeTarget. Returns what moved (0 = nothing; reason says why).
+long long fillBank(std::string& reason) {
+  if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
+  const int64_t checking = firstStackQuantity(reason);
+  if (checking < 0) return 0;   // reason already set
+  if (isOverLimit(checking)) { reason = "over the safe limit - press F7 to fix"; return 0; }
+  const long long add = fillAmount(checking);
+  if (add == 0) { reason = "BuckMe is at its safe limit ($14,900)"; return 0; }
+  return changeBank(+add, reason);
+}
+
+// F7: lower checking to wallet::kFixTarget (unfreezes an over-limit account).
+long long fixBank(std::string& reason) {
+  if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
+  const int64_t checking = firstStackQuantity(reason);
+  if (checking < 0) return 0;   // reason already set
+  const long long take = fixAmount(checking);
+  if (take == 0) { reason = "BuckMe is already fine (" + std::to_string(checking) + ")"; return 0; }
+  return changeBank(-take, reason);
+}
 
 void disable(const char* why) {
   gEnabled = false;
