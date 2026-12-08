@@ -26,10 +26,12 @@ std::string formatMoney(long long amount) {
     v /= 10ULL;
   } while (v != 0ULL);
   std::string out = negative ? "-$" : "+$";
-  for (size_t i = digits.size(); i-- > 0;) {
-    out.push_back(digits[i]);
-    // thousands separator: after every third digit counted from the right, except the last
-    if (i > 0 && (digits.size() - i) % 3 == 0) out.push_back(',');
+  // A comma goes before a digit when a non-zero multiple of 3 digits remain to its right
+  // (separators are anchored from the right: 49999 -> 49,999).
+  for (size_t pos = 0; pos < digits.size(); ++pos) {
+    const size_t remaining = digits.size() - pos;   // digits to the right of this one, inclusive
+    if (pos > 0 && remaining % 3 == 0) out.push_back(',');
+    out.push_back(digits[remaining - 1]);
   }
   return out;
 }
