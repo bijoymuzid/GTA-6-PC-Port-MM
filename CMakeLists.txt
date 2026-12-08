@@ -13,7 +13,7 @@ add_library(Drop100K SHARED src/main.cpp src/wallet.cpp)
 set_target_properties(Drop100K PROPERTIES OUTPUT_NAME "Drop100K" SUFFIX ".asi")
 target_compile_definitions(Drop100K PRIVATE MONEY_MOD_GAME=1)
 target_include_directories(Drop100K PRIVATE "${VICEHOOK_INC}")
-target_link_libraries(Drop100K PRIVATE "${VICEHOOK_LIB}")
+target_link_libraries(Drop100K PRIVATE "${VICEHOOK_LIB}" psapi)   # psapi: EnumProcessModules
 target_compile_options(Drop100K PRIVATE /utf-8 /W4)
 
 # Offline tests of the pure functions (no SDK, no game).

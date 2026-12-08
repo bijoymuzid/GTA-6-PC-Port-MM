@@ -11,3 +11,13 @@ namespace wallet {
   // Formats "+$100,000" / "+$50,000" with thousands separators.
   std::string formatMoney(long long amount);
 }
+
+#ifdef MONEY_MOD_GAME
+// Game access layer (ViceHook build only). Every call into the game is guarded; on any failure the
+// feature disables itself for the session (see disable) and never crashes the game on purpose.
+namespace wallet::game {
+  bool init();                        // finds the game module by PE timestamp and checks all signatures
+  bool enabled();                     // false once disable() was called
+  void disable(const char* why);      // logs "Drop100K: disabled: <why>" and turns the feature off
+}
+#endif  // MONEY_MOD_GAME
