@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <string>
 namespace spawn {
-  bool init(char* why, int whyLen);               // checks natives; false = a feature is off (why says which)
+  // Checks every native each feature needs (called once, from the script fiber). false = a feature is
+  // off; why then holds one line "Drop100K: <items|vehicles> off: native <id> missing; ..." to be logged.
+  bool init(char* why, int whyLen);
   bool giveItem(uint32_t hash, int count, std::string& result);        // true = count rose by `count`
   bool spawnVehicle(int vehiclesAbsIndex, std::string& result);        // true = vehicle created
   int  removeSpawned(std::string& result);                             // number deleted

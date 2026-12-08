@@ -8,12 +8,15 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
+#include <vector>
 
 #include "main.h"      // ViceHook SDK
 #include "natives.h"   // native wrappers (vh::invoke)
 #include "wallet.h"    // wallet::game::enabled()
 #include "items.h"     // items::label (the Done text)
+#include "vehicles.h"  // vehicles::modelKey / label
 #include "spawn.h"
 
 namespace spawn {
@@ -260,18 +263,115 @@ bool giveItem(uint32_t hash, int count, std::string& result) {
   return false;
 }
 
-// ---- Task 3 stubs (replaced by Task 5a) ------------------------------------------------------
-bool init(char* why, int whyLen) {
-  if (why != nullptr && whyLen > 0) {
-    int i = 0;
-    const char* text = "Drop100K: spawn layer not wired";
-    for (; i + 1 < whyLen && text[i] != '\0'; ++i) why[i] = text[i];
-    why[i] = '\0';
-  }
-  return false;
+// ---- Native check, vehicles, remove (Task 5a) ------------------------------------------------
+// Appends "Drop100K: <feature> off: native <id> missing" to why, one line per missing native separated by
+// "; " so the whole buffer is one log line (logLine adds the line break itself).
+void noteMissing(char* why, int whyLen, const char* feature, uint64_t id) {
+  if (why == nullptr || whyLen <= 0) return;
+  char line[128];
+  std::snprintf(line, sizeof(line), "%sDrop100K: %s off: native %016llX missing",
+                (why[0] != '\0') ? "; " : "", feature, static_cast<unsigned long long>(id));
+  line[sizeof(line) - 1] = '\0';
+  const size_t used = std::strlen(why);
+  if (used >= static_cast<size_t>(whyLen)) return;
+  std::snprintf(why + used, static_cast<size_t>(whyLen) - used, "%s", line);
 }
-bool spawnVehicle(int, std::string& result) { result = "not wired"; return false; }
-int removeSpawned(std::string& result) { result = "not wired"; return 0; }
-int spawnedCount() { return 0; }
+
+bool init(char* why, int whyLen) {
+  if (why != nullptr && whyLen > 0) why[0] = '\0';
+  gItemNative = true;
+  gVehNative = true;
+  struct Need { uint64_t id; const char* feature; bool* flag; };
+  const Need needs[] = {
+      {0x6471F11FF69D8A77ull, "items",    &gItemNative},   // PLAYER_PED_ID
+      {0x5C09919CEC2DCB5Dull, "items",    &gItemNative},   // _INVENTORY_GET_INVENTORY_ID_FROM_PED
+      {0x0368842118780FA2ull, "items",    &gItemNative},   // _INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID
+      {0xF6B90B9A3B4F8493ull, "items",    &gItemNative},   // VI_GIVE_ITEM_TO_PED_ASYNC
+      {0x6471F11FF69D8A77ull, "vehicles", &gVehNative},    // PLAYER_PED_ID
+      {0x6C660BB25792A0F9ull, "vehicles", &gVehNative},    // GET_ENTITY_COORDS
+      {0xA44F6468DBED263Full, "vehicles", &gVehNative},    // GET_ENTITY_FORWARD_VECTOR
+      {0x91D0AAF83DCF226Aull, "vehicles", &gVehNative},    // GET_ENTITY_HEADING
+      {0xD1F0E9882BD42914ull, "vehicles", &gVehNative},    // DOES_ENTITY_EXIST
+      {0x9C8175D8D69C4A3Eull, "vehicles", &gVehNative},    // GET_DRIVER_OF_VEHICLE
+      {0x73B58F071DF56F62ull, "vehicles", &gVehNative},    // DELETE_VEHICLE
+      {0xFE1F80AD8D9CCCDAull, "vehicles", &gVehNative},    // SET_VEHICLE_ON_GROUND_PROPERLY
+  };
+  bool allOk = true;
+  for (const Need& n : needs) {
+    if (nativeExists(n.id)) continue;
+    *n.flag = false;
+    allOk = false;
+    noteMissing(why, whyLen, n.feature, n.id);
+  }
+  return allOk;
+}
+
+// Tracked vehicles (at most kMaxSpawned). Destroyed ones drop out when the count is read.
+constexpr size_t kMaxSpawned = 10;
+std::vector<Vehicle> gSpawned;
+
+int spawnedCount() {
+  size_t kept = 0;
+  for (size_t i = 0; i < gSpawned.size(); ++i) {
+    if (ENTITY::DOES_ENTITY_EXIST(gSpawned[i])) gSpawned[kept++] = gSpawned[i];
+  }
+  gSpawned.resize(kept);
+  return static_cast<int>(gSpawned.size());
+}
+
+bool spawnVehicle(int absIndex, std::string& result) {
+  if (!wallet::game::enabled() || !gVehNative) { result = "vehicles off"; return false; }
+  const uint64_t now = GetTickCount64();
+  if (now - gLastAction < 2000ull) { result = "wait..."; return false; }
+  if (spawnedCount() >= static_cast<int>(kMaxSpawned)) { result = "10 spawned - remove some first"; return false; }
+  if (absIndex < 0 || absIndex >= vehicles::kCount) { result = "vehicles off: bad index"; return false; }
+
+  // 6 m in front of the player, at the player's height, heading = the player's heading (radians).
+  const Entity player = PLAYER::PLAYER_PED_ID();
+  Vector3 p = ENTITY::GET_ENTITY_COORDS(player, TRUE);
+  const Vector3 f = ENTITY::GET_ENTITY_FORWARD_VECTOR(player);
+  p.x += f.x * 6.0f;
+  p.y += f.y * 6.0f;
+  const float heading = ENTITY::GET_ENTITY_HEADING(player);
+
+  Vehicle out{};
+  if (!::spawnVehicle(vehicles::modelKey(absIndex), p, heading, &out)) {
+    result = "the game refused (see ViceHook.log)";
+    return false;
+  }
+  gLastAction = GetTickCount64();
+  VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(out, TRUE, 0, FALSE);
+  gSpawned.push_back(out);
+  char line[160];
+  std::snprintf(line, sizeof(line), "Drop100K: spawn %s -> spawned %d", vehicles::label(absIndex), spawnedCount());
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = std::string("+") + vehicles::label(absIndex);
+  return true;
+}
+
+// Deletes only tracked vehicles whose driver seat is empty; the one the player sits in is kept.
+int removeSpawned(std::string& result) {
+  int removed = 0;
+  int kept = 0;
+  for (size_t i = 0; i < gSpawned.size(); ++i) {
+    const Vehicle v = gSpawned[i];
+    if (!ENTITY::DOES_ENTITY_EXIST(v)) continue;   // already gone: neither removed nor kept
+    const Entity driver = VEHICLE::GET_DRIVER_OF_VEHICLE(v);
+    if (driver.valid()) { ++kept; continue; }
+    // DELETE_VEHICLE: its generated wrapper is typed (Any) - one cell - while every corroborated
+    // vehicle native (GET_DRIVER_OF_VEHICLE, EXPLODE_VEHICLE) takes the 16-byte Entity (two cells).
+    // The Entity is pushed as two cells here, which is the SDK's documented way to pass an entity.
+    vh::invoke<void>(0x73B58F071DF56F62ull, v);
+    ++removed;
+  }
+  gSpawned.clear();
+  char line[128];
+  std::snprintf(line, sizeof(line), "Drop100K: removed %d spawned vehicle(s), kept %d", removed, kept);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = std::to_string(removed);
+  return removed;
+}
 
 }  // namespace spawn
