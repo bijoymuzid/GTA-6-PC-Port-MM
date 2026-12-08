@@ -1,29 +1,53 @@
-Drop100K 1.0 - F8 hotkey mod for GTA VI (Xbox Series build 1.0.2.1) under larp-amd
+Drop100K 1.1 - F8 / F7 hotkey mod for GTA VI (Xbox Series build 1.0.2.1) under larp-amd
 =====================================================================================
 
 WHAT IT DOES
-  In story mode, press F8 once: +$100,000 is added to the character's BuckMe bank account
-  (the game's bank money). A small notification shows "+$100,000 BuckMe".
-  - One press = one add. Holding F8 does not repeat (edge-triggered).
-  - The balance never goes above $999,999,999 (the game's cap). At the cap nothing is added.
-  - Nothing else: no menu, no overlay, no config file. The key is fixed to F8.
-  - The money goes to the BANK, not to pocket cash: the game caps pocket cash at $20,000 and
-    shop purchases silently fail above that. BuckMe accepts the money and the balance shows in
-    the pause menu and at an ATM.
-  - Story mode only. In menus or online the mod stays idle.
+  In story mode:
+  - Press F8 once: fills the character's BuckMe checking account up to $14,900.
+    Example: balance $1,263 -> F8 adds $13,637 -> $14,900. Notification: "+$13,637 BuckMe".
+  - Press F7 once: lowers BuckMe checking to $10,000. Use it when the account is frozen
+    (over its limit): it removes the excess and the account works again.
+    Example: balance $101,263 -> F7 takes $91,263 -> $10,000. Notification: "-$91,263 BuckMe".
+  - One press = one action. Holding the key does not repeat (edge-triggered).
+  - Nothing else: no menu, no overlay, no config file. The keys are fixed (F8 / F7).
+  - The money is in the BANK (BuckMe), not pocket cash. It shows in the pause menu, the
+    BuckMe app and at an ATM, and shops that charge BuckMe spend from it.
+
+  WHY $14,900 AND NOT $100,000 ANY MORE
+  BuckMe checking has an account limit that depends on story progress:
+     Standard   $15,000     (Chapter 1)
+     Silver    $100,000     (Chapter 2)
+     Gold      $500,000     (Chapter 3)
+     Black   $2,000,000     (Chapter 4)
+  The limit only goes up through story missions. When the checking balance is OVER the
+  limit the game freezes the account: no ATM, no BuckMe deposits or payments, no
+  "pending" payouts. Drop100K 1.0 added $100,000 per press and froze accounts this way.
+  1.1 never does: F8 stops at $14,900, which is under every tier's limit, so the money is
+  spendable on any save. F7 is the cure for a save that is already frozen.
+  (The real limit for your save is printed as "Account Limit" on the ATM Deposit screen.)
+  Note: F7 is also larp's first-person key. Pressing F7 fixes the account AND toggles that
+  larp setting; press F7 a second time (or use larp's F10 menu) to switch it back off.
+  That second press says "Drop100K: BuckMe is already fine (10000)" - which is correct.
+
+  NOTIFICATIONS
+    +$13,637 BuckMe                              F8 filled the account
+    -$91,263 BuckMe                              F7 lowered a frozen account
+    Drop100K: over the safe limit - press F7 to fix   F8 on a frozen account (nothing added)
+    Drop100K: BuckMe is at its safe limit ($14,900)   F8 at $14,900 (nothing added)
+    Drop100K: BuckMe is already fine ($X)             F7 on an account under $10,000
 
 HOW TO INSTALL (copy only - the game folder is never modified)
   1. Create the folder  mods\  inside larp's folder (next to series-x.cmd):
          mkdir "D:\New folder\New folder\mods"
   2. Copy exactly two files into it:
-         copy build\Release\Drop100K.asi "D:\New folder\New folder\mods\"
+         copy dist\Drop100K.asi "D:\New folder\New folder\mods\"
          copy SDK\bin\ViceHook.dll      "D:\New folder\New folder\mods\"
   larp loads every .dll/.asi in its mods\ folder at startup. ViceHook.dll is the script hook
-  (0x3.2, MIT) that loads Drop100K.asi; Drop100K alone does nothing.
+  (0.3.2, MIT) that loads Drop100K.asi; Drop100K alone does nothing.
 
 HOW TO RUN
   Exactly as before: double-click series-x.cmd. No launch-script changes are needed.
-  Load a story save, press F8.
+  Load a story save, press F8 (or F7 for a frozen account).
 
 KILL SWITCH (mods off, nothing deleted)
   In a command prompt, before starting the game:
@@ -41,17 +65,26 @@ LOGS
   mods\ViceHook.log   (written by ViceHook)
     Drop100K <version>: game build 6AF783D4 found at <address> (enabled)
     Drop100K: 11/11 signatures ok
-    Drop100K: +100000 BuckMe (before <b> after <a>)      one line per successful press
-    Drop100K: nothing: <reason>                          a press that added nothing
-    Drop100K: disabled: <reason>                         the feature turned itself off for this session
-  If a "disabled:" line appears, F8 does nothing until the next game start. The mod checks that
-  the game is exactly build 1.0.2.1 (PE timestamp 0x6AF783D4) and that all 11 game functions it
-  calls still look as expected; on any mismatch it stops rather than risk the game.
+    Drop100K: +<n> BuckMe (before <b> after <a>)      one line per successful F8 (signed)
+    Drop100K: -<n> BuckMe (before <b> after <a>)      one line per successful F7 (signed)
+    Drop100K: nothing: <reason>                       a press that did nothing
+    Drop100K: disabled: <reason>                      the feature turned itself off for this session
+  Example (the frozen save this version was made for):
+    Drop100K: -91263 BuckMe (before 101263 after 10000)
+  If a "disabled:" line appears, F8 and F7 do nothing until the next game start. The mod
+  checks that the game is exactly build 1.0.2.1 (PE timestamp 0x6AF783D4) and that all 11
+  game functions it calls still look as expected; on any mismatch it stops rather than risk
+  the game.
+  Harmless: "Drop100K: nothing: no cash item in bank" means the inventory could not be
+  walked at that moment (a menu or a loading transition had it). Nothing was changed; press
+  again in free roam and it works.
 
 SAFETY
   - The game folder ("Grand Theft Auto VI") is never created, modified, renamed or deleted.
-  - No memory scanning. The money is added through the game's own inventory code (first bank
-    stack only), written, read back, and confirmed through the game's bank getter.
+  - No memory scanning. The money is changed through the game's own inventory code (first
+    bank stack = BuckMe checking only; Family Savings is never touched), written, read back,
+    and confirmed through the game's bank getter. Every write is a + or - on the existing
+    balance, never a "set".
   - If the game is not the expected build, the mod disables itself and logs why.
 
 BUILD (developers)

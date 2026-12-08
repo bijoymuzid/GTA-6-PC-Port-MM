@@ -6,9 +6,9 @@ cd /d "%~dp0"
 
 echo.
 echo   ============================================================
-echo       Drop100K 1.0  -  GTA VI PC port money mod installer
+echo       Drop100K 1.1  -  GTA VI PC port money mod installer
 echo   ============================================================
-echo    Press F8 in story mode  =  +$100,000 BuckMe bank
+echo    Press F8 in story mode  =  fill BuckMe to $14,900  /  F7 = fix a frozen account
 echo.
 echo    Game   : GTA VI  Xbox Series build 1.0.2.1  (PE 6AF783D4)
 echo    Port   : larp-amd 4.6.1   (folder with series-x.cmd)
