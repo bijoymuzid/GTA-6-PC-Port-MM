@@ -24,5 +24,13 @@ int main() {
   check(wallet::formatMoney(100000) == "+$100,000", "formatMoney(100000) == +$100,000");
   check(wallet::formatMoney(49999) == "+$49,999", "formatMoney(49999) == +$49,999");
   check(wallet::formatMoney(0) == "+$0", "formatMoney(0) == +$0");
+  // Task 1a: F8 fill maths and the over-limit test
+  check(wallet::fillAmount(1263) == 13637, "fillAmount(1263) == 13637");
+  check(wallet::fillAmount(14900) == 0 && wallet::fillAmount(101263) == 0,
+        "fillAmount(14900) == 0 && fillAmount(101263) == 0");
+  check(wallet::fillAmount(0) == 14900, "fillAmount(0) == 14900");
+  check(wallet::fillAmount(-5) == 0, "fillAmount(-5) == 0");
+  check(wallet::isOverLimit(101263) && wallet::isOverLimit(14901) && !wallet::isOverLimit(14900),
+        "isOverLimit(101263) && isOverLimit(14901) && !isOverLimit(14900)");
   return fails;
 }

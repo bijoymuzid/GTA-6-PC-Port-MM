@@ -11,6 +11,17 @@ long long clampAdd(long long current, long long amount, long long cap) {
   return amount < room ? amount : room;
 }
 
+long long fillAmount(long long checking, long long target, long long perPress) {
+  if (checking < 0) return 0;
+  if (checking >= target) return 0;
+  const long long room = target - checking;
+  return room < perPress ? room : perPress;
+}
+
+bool isOverLimit(long long checking, long long limit) {
+  return checking > limit;
+}
+
 Action decide(bool keyEdge, bool enabled, bool inStory) {
   if (keyEdge && enabled && inStory) return Action::AddToBank;
   return Action::None;

@@ -3,6 +3,12 @@
 #include <string>
 namespace wallet {
   constexpr long long kBankCap = 999999999LL;
+  constexpr long long kSafeTarget = 14900LL;   // below every BuckMe tier cap (lowest is $15,000)
+  constexpr long long kFixTarget  = 10000LL;   // where F7 leaves a frozen/over-limit account
+  // F8: amount to ADD so that checking reaches target (0 when checking >= target).
+  long long fillAmount(long long checking, long long target = kSafeTarget, long long perPress = 100000LL);
+  // true when checking is over target: the account is (or is about to be) frozen.
+  bool isOverLimit(long long checking, long long limit = kSafeTarget);
   // Returns the amount that can actually be added so current+amount <= cap (never negative).
   long long clampAdd(long long current, long long amount, long long cap = kBankCap);
   enum class Action { None, AddToBank };
