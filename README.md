@@ -2,6 +2,21 @@
 
 ### Press **F8** → fills your **BuckMe** account to **$14,900**. Press **F7** → unfreezes an over-limit account. No game files touched.
 
+> ## ✅ Works ONLY with this exact setup
+>
+> | | |
+> |---|---|
+> | **Game build** | **GTA VI — Xbox Series build 1.0.2.1** (`game_scarlett_master.exe`, PE timestamp `0x6AF783D4`). **No other build.** |
+> | **Launcher / port** | **larp-amd 4.6.1** (iceboerg00/larp-amd, tag `amd-4.6.1`) — the AMD fork of larp. You start the game with **`series-x.cmd`**. |
+> | **Script hook** | **ViceHook 0.3.2** — included in the download (`dist\\ViceHook.dll`). |
+> | **Mode** | **Story mode only.** |
+>
+> **Not supported:** the Xbox One / PS5 / standard (non-AMD) builds of the game, any other game version
+> (1.0.0.x, 1.0.2.0, future patches), other launchers (Rockstar Launcher, Epic, Steam) and GTA Online.
+> On a different build the mod **disables itself** and logs `disabled: game module (build 6AF783D4) not found` — it
+> will not crash the game, it just does nothing. Other layers (VIctory, foxhound, darner) are **unverified** — see
+> [Other layers](#-other-layers).
+
 [![Game: GTA VI](https://img.shields.io/badge/Game-GTA_VI-1.0.2.1-orange?logo=rockstar games&logoColor=white)](#-exactly-what-you-need)
 [![Port: larp-amd](https://img.shields.io/badge/Port-larp--amd_4.6.1-blue)](#-exactly-what-you-need)
 [![Script hook](https://img.shields.io/badge/Script%20hook-ViceHook_0.3.2-green)](#-exactly-what-you-need)
@@ -40,7 +55,7 @@
 
 | # | Requirement | How to check |
 |---|---|---|
-| 1 | **GTA VI — Xbox Series build 1.0.2.1** running through **larp-amd 4.6.1**. The mod checks the build and refuses to run on anything else (safely). | `Game\\game_scarlett_master.exe` in your game folder. |
+| 1 | **GTA VI — Xbox Series build 1.0.2.1** running through **larp-amd 4.6.1**, started with **`series-x.cmd`**. The mod checks the build and refuses to run on anything else (safely). | `Game\\game_scarlett_master.exe` in your game folder; `bin\\larp.exe` in the larp folder. |
 | 2 | Your **larp folder** — the one that contains **`series-x.cmd`** and `bin\\larp.exe` (e.g. `D:\New folder\New folder`). | Open it; `series-x.cmd` is right there. |
 | 3 | **The game CLOSED.** The mod file is locked while the game runs and the copy fails. | Close GTA VI completely. |
 | 4 | Nothing else. No Python, no Visual Studio — the download contains everything. | — |
