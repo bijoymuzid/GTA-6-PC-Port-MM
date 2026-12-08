@@ -65,6 +65,7 @@ std::string formatMoney(long long amount) {
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "main.h"   // ViceHook SDK (logLine)
@@ -259,14 +260,14 @@ bool playerInfoValid() {
 }
 
 // The method itself (may use std::string, so it holds no __try; the guarded parts are the helpers above).
-static long long addBankImpl(long long amount, std::string& reason) {
+// Positive delta = add, negative delta = take. The caller does the limit maths (fillAmount / fixAmount);
+// this only performs the write on the first stack (BuckMe checking) and confirms it through the getter.
+static long long changeBankImpl(long long delta, std::string& reason) {
   if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
   const int64_t before = bankBalance();
   gLastBefore = before;
   gLastAfter = before;
   if (before < 0) { disable("bank getter faulted"); reason = gReason; return 0; }
-  const int64_t add = clampAdd(before, amount);
-  if (add == 0) { reason = "BuckMe is at the cap"; return 0; }
 
   money_scan scan{};
   scan.lookup = reinterpret_cast<lookup_fn>(gBase + kRvaItemLookup);
@@ -279,21 +280,40 @@ static long long addBankImpl(long long amount, std::string& reason) {
   int64_t qty = 0;
   if (!validateItem(item, qty)) { reason = "bank item failed validation"; return 0; }   // no disable: next press retries
 
-  if (!writeQty(item, qty + add)) { disable("write not kept"); reason = gReason; return 0; }
+  const int64_t newQty = qty + delta;
+  if (newQty < 0) { reason = "would go below zero"; return 0; }   // guard; the maths in Task 1b prevents this
+  if (!writeQty(item, newQty)) { disable("write not kept"); reason = gReason; return 0; }
   postHudUpdated();
 
   const int64_t after = bankBalance();
   gLastAfter = after;
   const int64_t moved = after - before;
-  if (moved <= 0) { reason = "bank did not change"; return 0; }
+  if (delta < 0 && moved >= 0) { reason = "bank did not change"; return 0; }
+  if (delta > 0 && moved <= 0) { reason = "bank did not change"; return 0; }
+  return std::llabs(moved);
+}
+
+long long changeBank(long long delta, std::string& reason) {
+  const long long moved = changeBankImpl(delta, reason);
+  if (moved > 0) logf("Drop100K: %s%lld BuckMe (before %lld after %lld)", delta < 0 ? "-" : "+", moved, gLastBefore, gLastAfter);
+  else           logf("Drop100K: nothing: %s", reason.c_str());
   return moved;
 }
 
-long long addBank(long long amount, std::string& reason) {
-  const long long moved = addBankImpl(amount, reason);
-  if (moved > 0) logf("Drop100K: +%lld BuckMe (before %lld after %lld)", moved, gLastBefore, gLastAfter);
-  else           logf("Drop100K: nothing: %s", reason.c_str());
-  return moved;
+// Stack-0 quantity (BuckMe checking) - NOT the getter, which sums Family Savings too.
+int64_t firstStackQuantity(std::string& reason) {
+  if (!enabled()) { reason = std::string("disabled: ") + gReason; return -1; }
+
+  money_scan scan{};
+  scan.lookup = reinterpret_cast<lookup_fn>(gBase + kRvaItemLookup);
+  const int rc = findBankItems(scan);
+  if (rc == 3) { disable("inventory walk faulted"); reason = gReason; return -1; }
+  if (rc) { reason = rc == 1 ? "no player ped" : "inventory not ready"; return -1; }
+  if (scan.count == 0) { reason = "no cash item in bank"; return -1; }
+
+  int64_t qty = 0;
+  if (!validateItem(scan.items[0], qty)) { reason = "bank item failed validation"; return -1; }
+  return qty;
 }
 
 // Task 2 stubs - replaced by the real F8/F7 paths in Task 3b.
