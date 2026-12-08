@@ -14,6 +14,7 @@ namespace menu {
     int itemIndex = 0;     // index inside the category (0..countInCategory-1)
     int qtyIndex = 0;      // 0..3 -> {1,5,10,25}
     int vehIndex = 0;      // index inside the vehicle kind (0..countOfKind-1)
+    int vehKind = 0;       // 0 = Car, 1 = Motorcycle
     int buckmeIndex = 0;   // 0 Fill, 1 Fix
     std::string doneText;
   };

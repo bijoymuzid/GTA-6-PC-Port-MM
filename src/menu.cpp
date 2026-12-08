@@ -7,36 +7,7 @@
 
 #include "menu.h"
 #include "items.h"
-
-// --- items.h function bodies (Task 1a: they live here; Task 2 moves them into items.h) -------------
-namespace items {
-  inline const char* categoryName(int c) {
-    switch (c) {
-      case int(Category::Weapons): return "Weapons";
-      case int(Category::Ammo): return "Ammo";
-      case int(Category::Commodities): return "Commodities";
-      case int(Category::Consumables): return "Consumables";
-      default: return "Other";
-    }
-  }
-  inline int countInCategory(int c) {
-    int n = 0;
-    for (int i = 0; i < kCount; ++i)
-      if (int(kList[i].cat) == c) ++n;
-    return n;
-  }
-  inline int absoluteIndex(int c, int n) {
-    int seen = 0;
-    for (int i = 0; i < kCount; ++i) {
-      if (int(kList[i].cat) != c) continue;
-      if (seen == n) return i;
-      ++seen;
-    }
-    return -1;
-  }
-  inline const char* label(int abs) { return (abs >= 0 && abs < kCount) ? kList[abs].label : ""; }
-  inline uint32_t hash(int abs) { return (abs >= 0 && abs < kCount) ? kList[abs].hash : 0u; }
-}  // namespace items
+#include "vehicles.h"
 
 namespace menu {
   namespace {
@@ -101,8 +72,21 @@ namespace menu {
         } else if (k == Key::Back) m.screen = Screen::Items;
         break;
       }
-      case Screen::Vehicles:
-        break;   // Task 1b
+      case Screen::Vehicles: {
+        const int n = vehicles::countOfKind(m.vehKind);
+        if (k == Key::Left || k == Key::Right) { m.vehKind = 1 - m.vehKind; m.vehIndex = 0; }
+        else if (k == Key::Up) m.vehIndex = stepWrap(m.vehIndex, -1, n);
+        else if (k == Key::Down) m.vehIndex = stepWrap(m.vehIndex, +1, n);
+        else if (k == Key::Confirm && n > 0) {
+          d.action = Action::SpawnVehicle;
+          d.itemIndex = -1;
+          d.quantity = 0;
+          d.vehicleIndex = vehicles::absoluteIndex(m.vehKind, m.vehIndex);
+          m.screen = Screen::Done;
+          m.doneText = "spawning...";
+        } else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      }
       case Screen::BuckMe:
         if (k == Key::Up || k == Key::Down) m.buckmeIndex = 1 - m.buckmeIndex;
         else if (k == Key::Confirm) {
@@ -145,6 +129,8 @@ namespace menu {
         L.push_back({items::categoryName(m.catIndex), false});
         for (int i = start; i < end; ++i)
           L.push_back({items::label(items::absoluteIndex(m.catIndex, i)), i == m.itemIndex});
+        if (n > kRowsPerPage)
+          L.push_back({"page " + std::to_string(start / kRowsPerPage + 1) + " of " + std::to_string((n + kRowsPerPage - 1) / kRowsPerPage), false});
         L.push_back({"Left/Right page  Enter choose  Backspace back", false});
         break;
       }
@@ -155,8 +141,18 @@ namespace menu {
         L.push_back({"Left/Right amount  Enter give  Backspace back", false});
         break;
       }
-      case Screen::Vehicles:
-        break;   // Task 1b
+      case Screen::Vehicles: {
+        const int n = vehicles::countOfKind(m.vehKind);
+        const int start = pageStart(m.vehIndex);
+        const int end = std::min(start + kRowsPerPage, n);
+        L.push_back({m.vehKind == 0 ? "Vehicles - Cars" : "Vehicles - Motorcycles", false});
+        for (int i = start; i < end; ++i)
+          L.push_back({vehicles::label(vehicles::absoluteIndex(m.vehKind, i)), i == m.vehIndex});
+        if (n > kRowsPerPage)
+          L.push_back({"page " + std::to_string(start / kRowsPerPage + 1) + " of " + std::to_string((n + kRowsPerPage - 1) / kRowsPerPage), false});
+        L.push_back({"Left/Right car or bike  Enter spawn  Backspace back", false});
+        break;
+      }
       case Screen::BuckMe:
         L.push_back({"BuckMe", false});
         L.push_back({"Fill to $14,900", m.buckmeIndex == 0});

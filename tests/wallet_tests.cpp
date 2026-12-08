@@ -6,6 +6,7 @@
 #include "wallet.h"
 #include "menu.h"
 #include "items.h"
+#include "vehicles.h"
 
 static int fails = 0;
 
@@ -96,6 +97,48 @@ int main() {
     const auto L = menu::lines(r);
     check(buck && fixed && L.size() == 6 && L[1].second && !L[0].second,
           "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 6 lines, line 1 selected");
+  }
+  // Task 1b: Vehicles screen, Done screen, Remove vehicles, paging rows
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root; m.rootIndex = 1;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool veh = m.screen == menu::Screen::Vehicles && m.vehKind == 0 && m.vehIndex == 0;
+    menu::press(m, menu::Key::Right, d);
+    const bool bike = m.vehKind == 1;
+    menu::press(m, menu::Key::Right, d);
+    check(veh && bike && m.vehKind == 0, "Root(1)+Confirm -> Vehicles kind 0 idx 0; +Right -> bike; +Right -> car");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Vehicles; m.vehKind = 0; m.vehIndex = 0;
+    menu::press(m, menu::Key::Down, d);
+    const bool one = m.vehIndex == 1;
+    menu::press(m, menu::Key::Down, d);
+    const bool wrapped = m.vehIndex == 0;
+    m.vehIndex = 0;
+    menu::press(m, menu::Key::Confirm, d);
+    check(one && wrapped && d.action == menu::Action::SpawnVehicle
+              && d.vehicleIndex == vehicles::absoluteIndex(0, 0) && m.screen == menu::Screen::Done,
+          "Vehicles+Down -> 1; +Down -> 0 (wrap); Confirm -> SpawnVehicle(abs 0,0), Done");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Done;
+    menu::press(m, menu::Key::Up, d);
+    const bool closed = m.screen == menu::Screen::Closed;
+    menu::Model r; menu::Decision rd; r.screen = menu::Screen::Root; r.rootIndex = 3;
+    menu::press(r, menu::Key::Confirm, rd);
+    check(closed && rd.action == menu::Action::RemoveVehicles && r.screen == menu::Screen::Root,
+          "Done+Up -> Closed; Root(3)+Confirm -> RemoveVehicles, stays Root");
+  }
+  {
+    menu::Model m; m.screen = menu::Screen::Items; m.catIndex = int(items::Category::Weapons); m.itemIndex = 0;
+    auto L = menu::lines(m);
+    const bool first = L.size() == 11 && L[9].first == "page 1 of 2" && L[9].second == false;
+    menu::Decision d;
+    menu::press(m, menu::Key::Right, d);
+    L = menu::lines(m);
+    // page 2 of 2: 1 title + 4 item rows + 1 page row + 1 footer = 7 lines
+    const bool second = m.itemIndex == 8 && L.size() == 7 && L[5].first == "page 2 of 2";
+    check(first && second, "Items paging: Weapons(12 rows) -> 11 lines 'page 1 of 2'; Right -> itemIndex 8, 'page 2 of 2'");
   }
   return fails;
 }
