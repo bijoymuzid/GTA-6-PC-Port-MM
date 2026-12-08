@@ -32,6 +32,7 @@ constexpr uint64_t   kGiveReason    = 0xE4DF46D5ull << 32;    // reason cell of 
 // ---- State (file-static; the plugin is reloaded as a whole, so a hot reload starts clean) ----
 bool     gItemNative = false;      // set by init: every native the item give needs exists
 bool     gVehNative  = false;      // set by init: every native the vehicle feature needs exists
+bool     gItemInitDone = false;    // init() ran (the native check needs the script fiber)
 bool     gItemOff    = false;      // item give disabled itself (fault); the rest of the menu keeps working
 uint64_t gLastAction = 0;          // GetTickCount64() of the last give/spawn (2-second cooldown)
 
@@ -191,7 +192,9 @@ int taskStatus(uint64_t at) {
 // True when the inventory count of `hash` rose. result carries the Done-screen text ("+N <label>",
 // "refused ...", "items off: ..."). A fault anywhere sets gItemOff and disables only this feature.
 bool giveItem(uint32_t hash, int count, std::string& result) {
-  if (!wallet::game::enabled() || !gItemNative || gItemOff) { result = "items off"; return false; }
+  if (!wallet::game::enabled()) { result = "items off: mod disabled"; return false; }
+  if (!gItemNative) { result = gItemInitDone ? "items off: a native is missing" : "items off: not ready yet"; return false; }
+  if (gItemOff) { result = "items off (faulted earlier this session)"; return false; }
   const uint64_t now = GetTickCount64();
   if (now - gLastAction < 2000ull) { result = "wait..."; return false; }
 
@@ -303,6 +306,8 @@ bool init(char* why, int whyLen) {
     allOk = false;
     noteMissing(why, whyLen, n.feature, n.id);
   }
+  gItemInitDone = true;
+  if (allOk) logLine("Drop100K: natives ok (items, vehicles)");
   return allOk;
 }
 
@@ -320,7 +325,8 @@ int spawnedCount() {
 }
 
 bool spawnVehicle(int absIndex, std::string& result) {
-  if (!wallet::game::enabled() || !gVehNative) { result = "vehicles off"; return false; }
+  if (!wallet::game::enabled()) { result = "vehicles off: mod disabled"; return false; }
+  if (!gVehNative) { result = gItemInitDone ? "vehicles off: a native is missing" : "vehicles off: not ready yet"; return false; }
   const uint64_t now = GetTickCount64();
   if (now - gLastAction < 2000ull) { result = "wait..."; return false; }
   if (spawnedCount() >= static_cast<int>(kMaxSpawned)) { result = "10 spawned - remove some first"; return false; }
