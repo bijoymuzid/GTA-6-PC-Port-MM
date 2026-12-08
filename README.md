@@ -34,15 +34,104 @@
 
 ---
 
-## ⚡ Quick install (one click)
+## ⚡ How to install — step by step
 
-1. Download this repo → **Code ▸ Download ZIP** → extract it.
-2. Double-click **`INSTALL.cmd`**.
-3. When it asks for your larp folder, paste the folder that contains **`series-x.cmd`**
-   (for example `D:\New folder\New folder`). Press Enter.
-4. Start the game exactly like always: double-click **`series-x.cmd`**. Load a story save. Press **F8** (or **F7** if the account is frozen).
+### What you need before you start
 
-That's it. Uninstall = double-click **`UNINSTALL.cmd`**.
+| # | Requirement | How to check |
+|---|---|---|
+| 1 | **GTA VI — Xbox Series build 1.0.2.1** running through **larp-amd 4.6.1**. The mod checks the build and refuses to run on anything else (safely). | `Game\\game_scarlett_master.exe` in your game folder. |
+| 2 | Your **larp folder** — the one that contains **`series-x.cmd`** and `bin\\larp.exe` (e.g. `D:\New folder\New folder`). | Open it; `series-x.cmd` is right there. |
+| 3 | **The game CLOSED.** The mod file is locked while the game runs and the copy fails. | Close GTA VI completely. |
+| 4 | Nothing else. No Python, no Visual Studio — the download contains everything. | — |
+
+### Step 1 — Download
+
+1. Go to **https://github.com/bijoymuzid/GTA-6-PC-Port-MM**.
+2. Click the green **`<> Code`** button (top right of the file list) → **Download ZIP**.
+   (Direct link: <https://github.com/bijoymuzid/GTA-6-PC-Port-MM/archive/refs/heads/main.zip>)
+
+### Step 2 — Extract
+
+1. Find `GTA-6-PC-Port-MM-main.zip` (usually in **Downloads**), **right-click → Extract All… → Extract**.
+2. Open the extracted folder `GTA-6-PC-Port-MM-main`. Tip: move it to the Desktop — it makes the installer's auto-detect work.
+
+```
+GTA-6-PC-Port-MM-main\\
+├── INSTALL.cmd      ← double-click this
+├── UNINSTALL.cmd    ← removes the mod later
+├── README.md
+└── dist\\
+    ├── Drop100K.asi     ← the mod
+    └── ViceHook.dll     ← the script hook it needs
+```
+
+### Step 3 — Run the installer
+
+1. **Double-click `INSTALL.cmd`.** If Windows shows *"Windows protected your PC"*, click **More info → Run anyway**
+   (it is an unsigned `.cmd` script — you can open it in Notepad first to read it).
+2. Either it finds your larp folder:
+
+   ```
+   Found a larp folder:  D:\New folder\New folder
+   Install there?  [Y = yes / N = pick another]
+   >
+   ```
+
+   → type **Y**, press Enter.
+
+   Or it does not, and asks:
+
+   ```
+   Paste your larp folder below - the folder that contains series-x.cmd
+   larp folder >
+   ```
+
+   → type the full path of the folder with `series-x.cmd` (e.g. `D:\New folder\New folder`), press Enter.
+   (To get the path: open the folder in File Explorer, click the address bar, copy with `Ctrl+C`, then right-click in the
+   installer window to paste.)
+
+3. It copies exactly **two files** into `<larp folder>\\mods\\`:
+
+   ```
+   Installing to:  D:\New folder\New folder\mods\\
+   [OK] Drop100K.asi
+   [OK] ViceHook.dll
+   ```
+
+   If it says **"copy failed - is the game running?"** → close the game and run `INSTALL.cmd` again.
+
+### Step 4 — Play
+
+1. Start the game exactly as always: double-click **`series-x.cmd`**. Nothing about launching changes.
+2. Load a **story save** (story mode only — the mod does nothing online) and wait until you can walk around.
+3. Press **F8** to fill BuckMe to $14,900, or **F7** to fix a frozen account (details in [How to use](#%EF%B8%8F-how-to-use)).
+
+### Step 5 — Check it (optional)
+
+Open **`mods\\ViceHook.log`** in your larp folder. Near the top:
+
+```
+Drop100K: 11/11 signatures ok
+Drop100K 1.1: game build 6AF783D4 found at 00007FF8xxxxxxxx (enabled)
+```
+
+After one F8 press, a line appears at the bottom: `Drop100K: +13637 BuckMe (before 1263 after 14900)` — working.
+
+### If something goes wrong
+
+| You see | Meaning | Fix |
+|---|---|---|
+| `disabled: game module (build 6AF783D4) not found` / `code mismatch at …` | Wrong game build. | The mod is for **1.0.2.1 only**; it refuses to run rather than risk the game. |
+| `Mod Drop100K did not load (Windows error 126)` in `logs\\play.log` | **Normal** (see line 5 below). | Ignore it, as long as `Mod ViceHook loaded` follows. |
+| `nothing: no cash item in bank` | A menu or loading screen had the inventory busy. Harmless. | Wait 5 s in free roam and press again. |
+| Nothing happens on F8 | Game window not focused, or the files were not copied. | Click on the game once; check `mods\\` has both files; check `ViceHook.log`. |
+| `copy failed - is the game running?` | The `.asi` is locked. | Close the game, run `INSTALL.cmd` again. |
+
+### Turning it off / removing it
+
+- **Temporary (kill switch):** in a command prompt run `set LARP_NO_MODS=1`, then `series-x.cmd` from that same window. larp skips the whole `mods\\` folder for that run; nothing is deleted.
+- **Permanent:** double-click **`UNINSTALL.cmd`**, or delete `mods\\Drop100K.asi` and `mods\\ViceHook.dll`. Money already added stays in your save.
 
 ---
 
