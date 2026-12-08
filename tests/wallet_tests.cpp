@@ -1,8 +1,11 @@
 // Offline tests for the pure functions in wallet.h. No SDK, no game.
 // Prints PASS/FAIL per case; the exit code is the number of failures.
 #include <cstdio>
+#include <algorithm>
 
 #include "wallet.h"
+#include "menu.h"
+#include "items.h"
 
 static int fails = 0;
 
@@ -39,5 +42,60 @@ int main() {
   check(wallet::decide(true, false, false, true) == wallet::Action::None
             && wallet::decide(false, true, true, false) == wallet::Action::None,
         "decide(true,false,false,true) == None && decide(false,true,true,false) == None");
+  // Task 1a: menu state machine, part 1
+  {
+    menu::Model m; menu::Decision d;
+    menu::press(m, menu::Key::Toggle, d);
+    const bool opened = m.screen == menu::Screen::Root;
+    menu::press(m, menu::Key::Toggle, d);
+    check(opened && m.screen == menu::Screen::Closed, "Closed+Toggle -> Root; Root+Toggle -> Closed");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
+    menu::press(m, menu::Key::Down, d);
+    const bool one = m.rootIndex == 1;
+    for (int i = 0; i < 3; ++i) menu::press(m, menu::Key::Down, d);
+    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x3 -> 0 (wrap through all four)");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool cats = m.screen == menu::Screen::Categories;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool items0 = m.screen == menu::Screen::Items && m.itemIndex == 0;
+    const int n = items::countInCategory(0);
+    menu::press(m, menu::Key::Right, d);
+    const int want = (n == 0) ? 0 : std::min(menu::kRowsPerPage, n - 1);
+    check(cats && items0 && m.itemIndex == want, "Root+Confirm -> Categories; +Confirm -> Items(0); +Right -> min(8, n-1)");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
+    menu::press(m, menu::Key::Confirm, d);   // Root -> Categories (catIndex reset to 0 = Weapons)
+    menu::press(m, menu::Key::Down, d);      // -> Ammo
+    menu::press(m, menu::Key::Down, d);      // -> Commodities (2 rows in the minimal table)
+    menu::press(m, menu::Key::Confirm, d);   // -> Items
+    menu::press(m, menu::Key::Confirm, d);   // -> Quantity
+    const bool qty = m.screen == menu::Screen::Quantity;
+    menu::press(m, menu::Key::Right, d);
+    const bool five = menu::kQuantities[m.qtyIndex] == 5;
+    for (int i = 0; i < 3; ++i) menu::press(m, menu::Key::Right, d);
+    const bool wrapped = m.qtyIndex == 0;
+    menu::press(m, menu::Key::Confirm, d);
+    check(qty && five && wrapped && m.screen == menu::Screen::Done && d.action == menu::Action::GiveItem
+              && d.quantity == 1 && d.itemIndex == items::absoluteIndex(int(items::Category::Commodities), 0),
+          "Items+Confirm -> Quantity; +Right -> 5; +Right x3 -> qtyIndex 0; +Confirm -> GiveItem x1");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root; m.rootIndex = 2;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool buck = m.screen == menu::Screen::BuckMe;
+    m.buckmeIndex = 1;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool fixed = d.action == menu::Action::FixBank && m.screen == menu::Screen::Closed;
+    menu::Model r; r.screen = menu::Screen::Root; r.rootIndex = 0;
+    const auto L = menu::lines(r);
+    check(buck && fixed && L.size() == 6 && L[1].second && !L[0].second,
+          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 6 lines, line 1 selected");
+  }
   return fails;
 }

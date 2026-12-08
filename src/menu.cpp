@@ -1,0 +1,175 @@
+// Drop100K 2.0 menu: the pure state machine (no SDK, no game). main.cpp feeds edge-triggered key presses
+// and draws the lines; the item and vehicle tables come from items.h / vehicles.h.
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "menu.h"
+#include "items.h"
+
+// --- items.h function bodies (Task 1a: they live here; Task 2 moves them into items.h) -------------
+namespace items {
+  inline const char* categoryName(int c) {
+    switch (c) {
+      case int(Category::Weapons): return "Weapons";
+      case int(Category::Ammo): return "Ammo";
+      case int(Category::Commodities): return "Commodities";
+      case int(Category::Consumables): return "Consumables";
+      default: return "Other";
+    }
+  }
+  inline int countInCategory(int c) {
+    int n = 0;
+    for (int i = 0; i < kCount; ++i)
+      if (int(kList[i].cat) == c) ++n;
+    return n;
+  }
+  inline int absoluteIndex(int c, int n) {
+    int seen = 0;
+    for (int i = 0; i < kCount; ++i) {
+      if (int(kList[i].cat) != c) continue;
+      if (seen == n) return i;
+      ++seen;
+    }
+    return -1;
+  }
+  inline const char* label(int abs) { return (abs >= 0 && abs < kCount) ? kList[abs].label : ""; }
+  inline uint32_t hash(int abs) { return (abs >= 0 && abs < kCount) ? kList[abs].hash : 0u; }
+}  // namespace items
+
+namespace menu {
+  namespace {
+    // Moves an index by +/- 1 inside 0..n-1 with wrap; stays 0 when there is nothing to move among.
+    int stepWrap(int index, int delta, int n) {
+      if (n <= 0) return 0;
+      return ((index + delta) % n + n) % n;
+    }
+  }  // namespace
+
+  void press(Model& m, Key k, Decision& d) {
+    if (k == Key::Toggle) {
+      m.screen = (m.screen == Screen::Closed) ? Screen::Root : Screen::Closed;
+      return;
+    }
+    switch (m.screen) {
+      case Screen::Closed:
+        break;
+      case Screen::Root:
+        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 4);
+        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 4);
+        else if (k == Key::Confirm) {
+          switch (m.rootIndex) {
+            case 0: m.catIndex = 0; m.screen = Screen::Categories; break;
+            case 1: m.vehIndex = 0; m.screen = Screen::Vehicles; break;
+            case 2: m.screen = Screen::BuckMe; break;
+            case 3: d.action = Action::RemoveVehicles; break;   // stays on Root
+            default: break;
+          }
+        }
+        break;
+      case Screen::Categories: {
+        const int n = items::kCategoryCount;
+        if (k == Key::Up) m.catIndex = stepWrap(m.catIndex, -1, n);
+        else if (k == Key::Down) m.catIndex = stepWrap(m.catIndex, +1, n);
+        else if (k == Key::Confirm) { m.itemIndex = 0; m.screen = Screen::Items; }
+        else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      }
+      case Screen::Items: {
+        const int n = items::countInCategory(m.catIndex);
+        if (k == Key::Up) m.itemIndex = stepWrap(m.itemIndex, -1, n);
+        else if (k == Key::Down) m.itemIndex = stepWrap(m.itemIndex, +1, n);
+        else if (k == Key::Left || k == Key::Right) {
+          const int delta = (k == Key::Right) ? kRowsPerPage : -kRowsPerPage;
+          m.itemIndex = std::clamp(m.itemIndex + delta, 0, std::max(0, n - 1));
+        } else if (k == Key::Confirm && n > 0) { m.qtyIndex = 0; m.screen = Screen::Quantity; }
+        else if (k == Key::Back) m.screen = Screen::Categories;
+        break;
+      }
+      case Screen::Quantity: {
+        constexpr int n = int(sizeof(kQuantities) / sizeof(kQuantities[0]));
+        if (k == Key::Left) m.qtyIndex = stepWrap(m.qtyIndex, -1, n);
+        else if (k == Key::Right) m.qtyIndex = stepWrap(m.qtyIndex, +1, n);
+        else if (k == Key::Confirm) {
+          const int abs = items::absoluteIndex(m.catIndex, m.itemIndex);
+          d.action = Action::GiveItem;
+          d.itemIndex = abs;
+          d.quantity = kQuantities[m.qtyIndex];
+          m.screen = Screen::Done;
+          m.doneText = "...";
+        } else if (k == Key::Back) m.screen = Screen::Items;
+        break;
+      }
+      case Screen::Vehicles:
+        break;   // Task 1b
+      case Screen::BuckMe:
+        if (k == Key::Up || k == Key::Down) m.buckmeIndex = 1 - m.buckmeIndex;
+        else if (k == Key::Confirm) {
+          d.action = (m.buckmeIndex == 0) ? Action::FillBank : Action::FixBank;
+          m.screen = Screen::Closed;
+        } else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      case Screen::Done:
+        m.screen = Screen::Closed;   // any key closes
+        break;
+      default:
+        break;
+    }
+  }
+
+  std::vector<std::pair<std::string, bool>> lines(const Model& m) {
+    using Line = std::pair<std::string, bool>;
+    std::vector<Line> L;
+    switch (m.screen) {
+      case Screen::Closed:
+        break;   // nothing to draw
+      case Screen::Root:
+        L.push_back({"Drop100K 2.0", false});
+        L.push_back({"Items", m.rootIndex == 0});
+        L.push_back({"Vehicles", m.rootIndex == 1});
+        L.push_back({"BuckMe", m.rootIndex == 2});
+        L.push_back({"Remove spawned vehicles", m.rootIndex == 3});
+        L.push_back({"Up/Down move  Enter choose  F8 close", false});
+        break;
+      case Screen::Categories:
+        L.push_back({"Items - choose a type", false});
+        for (int c = 0; c < items::kCategoryCount; ++c)
+          L.push_back({items::categoryName(c), c == m.catIndex});
+        L.push_back({"Enter choose  Backspace back", false});
+        break;
+      case Screen::Items: {
+        const int n = items::countInCategory(m.catIndex);
+        const int start = pageStart(m.itemIndex);
+        const int end = std::min(start + kRowsPerPage, n);
+        L.push_back({items::categoryName(m.catIndex), false});
+        for (int i = start; i < end; ++i)
+          L.push_back({items::label(items::absoluteIndex(m.catIndex, i)), i == m.itemIndex});
+        L.push_back({"Left/Right page  Enter choose  Backspace back", false});
+        break;
+      }
+      case Screen::Quantity: {
+        const int abs = items::absoluteIndex(m.catIndex, m.itemIndex);
+        L.push_back({items::label(abs), false});
+        L.push_back({"Amount: " + std::to_string(kQuantities[m.qtyIndex]), true});
+        L.push_back({"Left/Right amount  Enter give  Backspace back", false});
+        break;
+      }
+      case Screen::Vehicles:
+        break;   // Task 1b
+      case Screen::BuckMe:
+        L.push_back({"BuckMe", false});
+        L.push_back({"Fill to $14,900", m.buckmeIndex == 0});
+        L.push_back({"Fix a frozen account", m.buckmeIndex == 1});
+        L.push_back({"Enter choose  Backspace back", false});
+        break;
+      case Screen::Done:
+        L.push_back({m.doneText, false});
+        L.push_back({"any key to close", false});
+        break;
+      default:
+        break;
+    }
+    return L;
+  }
+}  // namespace menu
