@@ -9,7 +9,7 @@ set(VICEHOOK_INC "${CMAKE_SOURCE_DIR}/SDK/SDK/inc")
 set(VICEHOOK_LIB "${CMAKE_SOURCE_DIR}/SDK/SDK/lib/ViceHook.lib")
 
 # The plugin (.asi). MONEY_MOD_GAME turns on the game access layer in wallet.cpp.
-add_library(Drop100K SHARED src/main.cpp src/wallet.cpp src/menu.cpp)
+add_library(Drop100K SHARED src/main.cpp src/wallet.cpp src/menu.cpp src/spawn.cpp)
 set_target_properties(Drop100K PROPERTIES OUTPUT_NAME "Drop100K" SUFFIX ".asi")
 target_compile_definitions(Drop100K PRIVATE MONEY_MOD_GAME=1)
 target_include_directories(Drop100K PRIVATE "${VICEHOOK_INC}")
