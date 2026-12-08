@@ -22,8 +22,15 @@ bool isOverLimit(long long checking, long long limit) {
   return checking > limit;
 }
 
-Action decide(bool keyEdge, bool enabled, bool inStory) {
-  if (keyEdge && enabled && inStory) return Action::AddToBank;
+long long fixAmount(long long checking, long long target) {
+  if (checking <= target) return 0;
+  return clampAdd(0, checking - target, 1000000000000LL);   // guards absurd values only
+}
+
+Action decide(bool addEdge, bool fixEdge, bool enabled, bool inStory) {
+  if (!enabled || !inStory) return Action::None;
+  if (fixEdge) return Action::FixBank;   // fix wins if both keys go down in one frame
+  if (addEdge) return Action::AddToBank;
   return Action::None;
 }
 
