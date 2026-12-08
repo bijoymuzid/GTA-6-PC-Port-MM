@@ -3,12 +3,15 @@
 #include <windows.h>
 #include <cstdint>
 #include <atomic>
+#include <cstdio>
 #include <string>
 
 #include "main.h"       // ViceHook SDK (pulls in types.h)
 #include "wallet.h"
 
 namespace {
+constexpr const char* kVersion = "1.0";
+
 std::atomic<bool> gKeyDown{false};   // F8 state as last reported by ViceHook (written on the script thread)
 HMODULE gModule = nullptr;           // our own module handle, for scriptRegister/scriptUnregister
 
@@ -27,9 +30,12 @@ void scriptMain() {
     const bool edge = down && !prevDown;
     prevDown = down;
 
-    const auto action = wallet::decide(edge, true, true);
+    const auto action = wallet::decide(edge, wallet::game::enabled(), wallet::game::playerInfoValid());
     if (action == wallet::Action::AddToBank) {
-      showNotification("Drop100K: not wired yet");   // Task 4b step 7 / Task 5 swap this for the real call
+      std::string reason;
+      const int64_t added = wallet::game::addBank(100000, reason);
+      if (added > 0) showNotification(wallet::formatMoney(added).append(" BuckMe").c_str());
+      else           showNotification(("Drop100K: " + reason).c_str());
     }
   }
 }
@@ -41,6 +47,16 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
       gModule = module;
       DisableThreadLibraryCalls(module);
       scriptRegister(module, scriptMain);
+      wallet::game::init();          // build check + signature checks; logs the result and may disable
+      {
+        // ViceHook found the game module by its debug record; init() checked it is build 6AF783D4.
+        char line[160];
+        std::snprintf(line, sizeof(line), "Drop100K %s: game build %08lX found at %p (%s)", kVersion,
+                      static_cast<unsigned long>(getGameVersion()), getGameBase(),
+                      wallet::game::enabled() ? "enabled" : "disabled");
+        line[sizeof(line) - 1] = '\0';
+        logLine(line);
+      }
       keyboardHandlerRegister(onKey);
       break;
     case DLL_PROCESS_DETACH:
