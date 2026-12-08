@@ -2,6 +2,7 @@
 // Prints PASS/FAIL per case; the exit code is the number of failures.
 #include <cstdio>
 #include <algorithm>
+#include <cstring>
 
 #include "wallet.h"
 #include "menu.h"
@@ -139,6 +140,29 @@ int main() {
     // page 2 of 2: 1 title + 4 item rows + 1 page row + 1 footer = 7 lines
     const bool second = m.itemIndex == 8 && L.size() == 7 && L[5].first == "page 2 of 2";
     check(first && second, "Items paging: Weapons(12 rows) -> 11 lines 'page 1 of 2'; Right -> itemIndex 8, 'page 2 of 2'");
+  }
+  // Task 2: the real data tables
+  check(items::kCount == 62, "items::kCount == 62");
+  {
+    bool ok = true;
+    for (int i = 0; i < items::kCount; ++i) {
+      if (items::hash(i) == 0) ok = false;
+      if (i + 1 < items::kCount && items::kList[i].cat == items::kList[i + 1].cat
+          && !(std::strcmp(items::label(i), items::label(i + 1)) < 0)) ok = false;
+    }
+    check(ok, "all item hashes non-zero; labels strcmp-sorted (unique) inside each category");
+  }
+  check(items::countInCategory(int(items::Category::Commodities)) == 2
+            && items::countInCategory(int(items::Category::Weapons)) == 12
+            && items::countInCategory(int(items::Category::Ammo)) == 10
+            && items::countInCategory(int(items::Category::Consumables)) == 38
+            && items::hash(items::absoluteIndex(int(items::Category::Commodities), 0)) == 0x1447376B,
+        "counts 2/12/10/38; absoluteIndex(Commodities,0) is Acid 0x1447376B");
+  {
+    bool ok = vehicles::countOfKind(0) >= 1 && vehicles::countOfKind(1) >= 1;
+    for (int i = 0; i < vehicles::kCount; ++i)
+      if (vehicles::modelKey(i) == 0) ok = false;
+    check(ok, "vehicles: >=1 car and >=1 motorcycle; all model keys non-zero");
   }
   return fails;
 }
