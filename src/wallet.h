@@ -31,5 +31,7 @@ namespace wallet::game {
   bool playerInfoValid();            // true in story mode with a player (player-info pointer non-null)
   long long bankBalance();           // game's bank getter, -1 when it faulted
   long long addBank(long long amount, std::string& reason);   // returns what was added (0 = nothing; see reason)
+  long long fillBank(std::string& reason);   // F8: fill checking to wallet::kSafeTarget; returns what moved (0 = nothing)
+  long long fixBank(std::string& reason);    // F7: lower checking to wallet::kFixTarget; returns what moved (0 = nothing)
 }
 #endif  // MONEY_MOD_GAME

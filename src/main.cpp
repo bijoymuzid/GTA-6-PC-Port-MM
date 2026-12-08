@@ -1,5 +1,6 @@
-// Drop100K - ViceHook plugin. F8 (edge-triggered, story mode) adds $100,000 to the BuckMe bank.
-// Registration, key handling and the script loop live here; the money logic is in wallet.h.
+// Drop100K - ViceHook plugin. F8 (edge-triggered, story mode) fills the BuckMe bank to its safe
+// limit; F7 lowers an over-limit (frozen) account. Registration, key handling and the script loop live
+// here; the money logic is in wallet.h.
 #include <windows.h>
 #include <cstdint>
 #include <atomic>
@@ -10,9 +11,10 @@
 #include "wallet.h"
 
 namespace {
-constexpr const char* kVersion = "1.0";
+constexpr const char* kVersion = "1.1";
 
 std::atomic<bool> gKeyDown{false};   // F8 state as last reported by ViceHook (written on the script thread)
+std::atomic<bool> gFixDown{false};  // F7 state (same pattern as F8)
 HMODULE gModule = nullptr;           // our own module handle, for scriptRegister/scriptUnregister
 
 // ViceHook only delivers keys while the game window has focus, which is what we want.
@@ -20,22 +22,35 @@ HMODULE gModule = nullptr;           // our own module handle, for scriptRegiste
 void onKey(DWORD key, WORD /*repeats*/, BYTE /*scanCode*/, BOOL /*isExtended*/, BOOL /*isWithAlt*/,
            BOOL /*wasDownBefore*/, BOOL isUpNow) {
   if (key == VK_F8) gKeyDown.store(isUpNow == FALSE);
+  if (key == VK_F7) gFixDown.store(isUpNow == FALSE);
 }
 
 void scriptMain() {
   static bool prevDown = false;
+  static bool prevFixDown = false;
   for (;;) {
     WAIT(0);
     const bool down = gKeyDown.load();
     const bool edge = down && !prevDown;
     prevDown = down;
+    const bool fixDown = gFixDown.load();
+    const bool fixEdge = fixDown && !prevFixDown;
+    prevFixDown = fixDown;
 
-    const auto action = wallet::decide(edge, wallet::game::enabled(), wallet::game::playerInfoValid());
-    if (action == wallet::Action::AddToBank) {
+    const auto action = wallet::decide(edge, fixEdge, wallet::game::enabled(), wallet::game::playerInfoValid());
+    if (action != wallet::Action::None) {
       std::string reason;
-      const int64_t added = wallet::game::addBank(100000, reason);
-      if (added > 0) showNotification(wallet::formatMoney(added).append(" BuckMe").c_str());
-      else           showNotification(("Drop100K: " + reason).c_str());
+      long long moved = 0;
+      if (action == wallet::Action::AddToBank) moved = wallet::game::fillBank(reason);      // Task 3b
+      if (action == wallet::Action::FixBank) moved = wallet::game::fixBank(reason);          // Task 3b
+      if (moved > 0) {
+        std::string msg = (action == wallet::Action::FixBank) ? std::string("-") : std::string("+");
+        msg += wallet::formatMoney(moved);
+        msg += " BuckMe";
+        showNotification(msg.c_str());
+      } else if (action != wallet::Action::None) {
+        showNotification(("Drop100K: " + reason).c_str());
+      }
     }
   }
 }

@@ -296,6 +296,10 @@ long long addBank(long long amount, std::string& reason) {
   return moved;
 }
 
+// Task 2 stubs - replaced by the real F8/F7 paths in Task 3b.
+long long fillBank(std::string& r) { r = "not wired"; return 0; }
+long long fixBank(std::string& r) { r = "not wired"; return 0; }
+
 void disable(const char* why) {
   gEnabled = false;
   std::snprintf(gReason, sizeof(gReason), "%s", why ? why : "unknown");
