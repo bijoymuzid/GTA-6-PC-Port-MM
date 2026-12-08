@@ -45,6 +45,7 @@ std::string formatMoney(long long amount) {
 #include <windows.h>
 #include <psapi.h>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 
@@ -100,7 +101,182 @@ bool verifySignatures() {
   logLine("Drop100K: 11/11 signatures ok");
   return true;
 }
+
+// ---- Game functions (RVAs from the module base; every one is signature-checked by init) -------------
+using balance_fn = int64_t (*)();                                      // 0x00B7C910 bank, 0x00B7C990 stash, 0x00B7C9E0 cash, 0x00B7CA30 total
+using ready_fn   = uint32_t (*)(uint32_t id, uint64_t storage);        // 0x00129270
+using currency_fn = void* (*)(uint32_t currency_hash);                 // 0x03338D40
+using for_each_fn = void (*)(uint8_t* ped, void* definition, void* callback);  // 0x02EB7360
+using lookup_fn   = uint8_t* (*)(uint8_t* items, uint16_t count, uint32_t type_hash, uint32_t variant);  // 0x02EB6CA0
+using entity_fn   = uint8_t* (*)(uint32_t handle);                     // 0x050AB0D0 (handle is 32-bit)
+using hud_fn      = void (*)(int64_t total, int64_t cash, int64_t stash, int64_t bank);  // 0x00B7CA60
+
+// Callback object the game's inventory for-each calls (layout verbatim from the MIT source).
+// The alignas(16) makes the compiler pad 0x68 -> 0x70 (C4324); the pad is written out so /W4 stays clean.
+#pragma pack(push, 16)
+struct alignas(16) game_callback { void* payload[10]; void* invoke; void* copy; void* destroy; void* pad_[1]; };
+#pragma pack(pop)
+static_assert(offsetof(game_callback, invoke) == 0x50 && offsetof(game_callback, destroy) == 0x60);
+static_assert(sizeof(game_callback) == 0x70, "0x68 bytes of members, padded to 0x70 by the 16-byte alignment");
+
+struct money_scan { lookup_fn lookup; uint32_t count; uint8_t* items[8]; };
+
+constexpr uint32_t kItemTypeCash     = 0x7C407083u;   // inventory item type "currency_cash"
+constexpr uint32_t kCurrencyBank     = 0x545AA73Au;   // BuckMe bank container (never the wallet, 0x96F2DE61)
+constexpr uintptr_t kRvaPlayerInfo   = 0x0AB56E38u;   // global: uint8_t* info; ped handle at info+0x9C
+constexpr uintptr_t kRvaEntityFromHandle = 0x050AB0D0u;
+constexpr uintptr_t kRvaInventoryReady = 0x00129270u;
+constexpr uintptr_t kRvaCurrencyDef    = 0x03338D40u;
+constexpr uintptr_t kRvaForEach        = 0x02EB7360u;
+constexpr uintptr_t kRvaItemLookup     = 0x02EB6CA0u;
+constexpr uintptr_t kRvaCallbackCopy   = 0x008D04C0u;
+constexpr uintptr_t kRvaCallbackDestroy = 0x00004380u;
+constexpr uintptr_t kRvaBankGetter     = 0x00B7C910u;
+constexpr uintptr_t kRvaStashGetter    = 0x00B7C990u;
+constexpr uintptr_t kRvaCashGetter     = 0x00B7C9E0u;
+constexpr uintptr_t kRvaTotalGetter    = 0x00B7CA30u;
+constexpr uintptr_t kRvaHudWalletUpdated = 0x00B7CA60u;
+
+// Called by the game for each element of the container; returns 1 to continue. Runs inside
+// findBankItems' __try. element+0x08 = item list pointer, element+0x10 = item count.
+int32_t collect_bank_item(void* payload, uint8_t* element, uint32_t variant) {
+  auto* scan = *static_cast<money_scan**>(payload);
+  uint8_t* list = *reinterpret_cast<uint8_t**>(element + 0x08);
+  uint16_t count = *reinterpret_cast<uint16_t*>(element + 0x10);
+  uint8_t* item = scan->lookup(list, count, kItemTypeCash, variant);
+  if (item != nullptr && scan->count < 8) scan->items[scan->count++] = item;
+  return 1;
+}
+
+// 0 ok, 1 no player, 2 not ready, 3 fault. One __try around the whole body, no C++ objects inside.
+int findBankItems(money_scan& out) {
+  __try {
+    uint8_t* info = *reinterpret_cast<uint8_t**>(gBase + kRvaPlayerInfo);
+    if (info == nullptr) return 1;
+    const uint32_t handle = *reinterpret_cast<uint32_t*>(info + 0x9C);
+    uint8_t* ped = reinterpret_cast<entity_fn>(gBase + kRvaEntityFromHandle)(handle);
+    if (ped == nullptr) return 1;
+    const uint32_t id = *reinterpret_cast<uint32_t*>(ped + 0x0C);
+    const uint64_t storage = *reinterpret_cast<uint64_t*>(ped + 0x10);
+    if (reinterpret_cast<ready_fn>(gBase + kRvaInventoryReady)(id, storage) == 0) return 2;
+    void* def = reinterpret_cast<currency_fn>(gBase + kRvaCurrencyDef)(kCurrencyBank);
+    if (def == nullptr) return 2;
+    game_callback cb{};
+    cb.payload[0] = &out;
+    cb.invoke = reinterpret_cast<void*>(&collect_bank_item);
+    cb.copy = gBase + kRvaCallbackCopy;
+    cb.destroy = gBase + kRvaCallbackDestroy;
+    reinterpret_cast<for_each_fn>(gBase + kRvaForEach)(ped, def, &cb);
+    return 0;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return 3;
+  }
+}
+
+// item+0x38 -> definition (+0x08 type hash), item+0x18 -> int64 quantity.
+bool validateItem(uint8_t* item, int64_t& qty) {
+  __try {
+    uint8_t* def = *reinterpret_cast<uint8_t**>(item + 0x38);
+    if (def == nullptr) return false;
+    const uint32_t type = *reinterpret_cast<uint32_t*>(def + 0x08);
+    if (type != kItemTypeCash) return false;
+    qty = *reinterpret_cast<int64_t*>(item + 0x18);
+    return qty >= 0 && qty <= 1000000000000LL;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+// Writes the quantity and reads it back; false when the value was not kept or the access faulted.
+bool writeQty(uint8_t* item, int64_t value) {
+  __try {
+    *reinterpret_cast<int64_t*>(item + 0x18) = value;
+    return *reinterpret_cast<int64_t*>(item + 0x18) == value;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+int64_t callGetter(uintptr_t rva) {
+  __try {
+    return reinterpret_cast<balance_fn>(gBase + rva)();
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return -1;
+  }
+}
+
+// Re-reads the four getters and posts the game's "wallet updated" HUD message. A fault is logged only.
+void postHudUpdated() {
+  const int64_t bank = callGetter(kRvaBankGetter);
+  const int64_t stash = callGetter(kRvaStashGetter);
+  const int64_t cash = callGetter(kRvaCashGetter);
+  const int64_t total = callGetter(kRvaTotalGetter);
+  if (bank < 0 || stash < 0 || cash < 0 || total < 0) {
+    logLine("Drop100K: HUD update skipped (a getter faulted)");
+    return;
+  }
+  __try {
+    reinterpret_cast<hud_fn>(gBase + kRvaHudWalletUpdated)(total, cash, stash, bank);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    logLine("Drop100K: HUD update faulted (balance is still correct)");
+  }
+}
+
+int64_t gLastBefore = 0;   // for the per-press log line
+int64_t gLastAfter = 0;
 }  // namespace
+
+long long bankBalance() {
+  if (gBase == nullptr) return -1;
+  return callGetter(kRvaBankGetter);
+}
+
+bool playerInfoValid() {
+  if (gBase == nullptr) return false;
+  __try {
+    return *reinterpret_cast<uint8_t**>(gBase + kRvaPlayerInfo) != nullptr;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+// The method itself (may use std::string, so it holds no __try; the guarded parts are the helpers above).
+static long long addBankImpl(long long amount, std::string& reason) {
+  if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
+  const int64_t before = bankBalance();
+  gLastBefore = before;
+  gLastAfter = before;
+  if (before < 0) { disable("bank getter faulted"); reason = gReason; return 0; }
+  const int64_t add = clampAdd(before, amount);
+  if (add == 0) { reason = "BuckMe is at the cap"; return 0; }
+
+  money_scan scan{};
+  scan.lookup = reinterpret_cast<lookup_fn>(gBase + kRvaItemLookup);
+  const int rc = findBankItems(scan);
+  if (rc == 3) { disable("inventory walk faulted"); reason = gReason; return 0; }
+  if (rc) { reason = rc == 1 ? "no player ped" : "inventory not ready"; return 0; }
+  if (scan.count == 0) { reason = "no cash item in bank"; return 0; }
+
+  uint8_t* item = scan.items[0];   // first stack = BuckMe; the second stack (savings) is never touched
+  int64_t qty = 0;
+  if (!validateItem(item, qty)) { reason = "bank item failed validation"; return 0; }   // no disable: next press retries
+
+  if (!writeQty(item, qty + add)) { disable("write not kept"); reason = gReason; return 0; }
+  postHudUpdated();
+
+  const int64_t after = bankBalance();
+  gLastAfter = after;
+  const int64_t moved = after - before;
+  if (moved <= 0) { reason = "bank did not change"; return 0; }
+  return moved;
+}
+
+long long addBank(long long amount, std::string& reason) {
+  const long long moved = addBankImpl(amount, reason);
+  if (moved > 0) logf("Drop100K: +%lld BuckMe (before %lld after %lld)", moved, gLastBefore, gLastAfter);
+  else           logf("Drop100K: nothing: %s", reason.c_str());
+  return moved;
+}
 
 void disable(const char* why) {
   gEnabled = false;
