@@ -322,9 +322,14 @@ bool giveItem(uint32_t hash, int count, std::string& result) {
   }
 
   // The give: a weak task object comes back (Entity is pushed as two cells by vh::invoke).
-  const Any task = WEAPON::VI_GIVE_ITEM_TO_PED_ASYNC(ped, (Any)0, (Any)0, (Any)hash,
-                                             static_cast<uint64_t>(static_cast<uint32_t>(count)) | 0xFFFFFFFF00000000ull,
-                                             kGiveReason, (Any)2, (Any)0, static_cast<int>(token));
+  // Cell layout read from the native's handler (game RVA 0x192DA80, which gets the cells after the ped):
+  // +0x00 guid (2 cells), +0x10 item hash, +0x14 named-item id (0), +0x18 landing, +0x1C count,
+  // +0x20 reason, +0x24 second reason (0), then the token. (The old call had the hash one cell too far
+  // right, which the handler read as a named-item id, failed the lookup, and finished with status 5 and
+  // nothing given.)
+  const uint64_t landingCount = (static_cast<uint64_t>(static_cast<uint32_t>(count)) << 32) | 2ull;   // landing 2 = store
+  const Any task = WEAPON::VI_GIVE_ITEM_TO_PED_ASYNC(ped, (Any)0, (Any)0, (Any)hash, landingCount,
+                                             kGiveReason, (Any)0, (Any)0, static_cast<int>(token));
   gLastAction = GetTickCount64();
 
   // Pin it so the engine keeps the task alive while we poll.
