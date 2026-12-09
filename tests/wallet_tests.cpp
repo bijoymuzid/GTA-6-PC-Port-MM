@@ -16,6 +16,8 @@ static void check(bool ok, const char* name) {
   if (!ok) ++fails;
 }
 
+static int countLines(const menu::Model& m) { return int(menu::lines(m).size()); }
+
 int main() {
   check(wallet::clampAdd(5000, 100000) == 100000, "clampAdd(5000, 100000) == 100000");
   check(wallet::clampAdd(999999999, 100000) == 0, "clampAdd(999999999, 100000) == 0");
@@ -189,5 +191,7 @@ int main() {
           "vehicles::addFound: adds burrito once, not twice, as the last car");
     vehicles::gFound.clear();
   }
+  // ---- 2.1 menu (PLAN.md Tasks 1 and 3) --------------------------------------------------------------
+  check(menu::lines(menu::Model{}).empty() && countLines(menu::Model{}) == 0, "Closed screen draws no lines");
   return fails;
 }
