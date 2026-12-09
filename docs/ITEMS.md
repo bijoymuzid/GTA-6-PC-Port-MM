@@ -9,6 +9,35 @@ them can corrupt a save or do nothing. Only **inventory items** are shipped.
 Shipped: **62 rows** (cap 80). "Confirmed in game" = seen in the mod's own give test (Task 7); only Acid and
 Crystal are confirmed today; the rest are listed as `no` until Task 7 runs.
 
+## Status 2026-12-09: why the 2.0 give adds nothing (verified, read from the running game)
+
+The give call in `spawn.cpp` `giveItem()` is laid out exactly like Kerosene's working `vspawn::giveItemRaw`
+(`0, 0, item, count|-1<<32, 0xE4DF46D5<<32, landing, 0, token`; the game's own scripts pass 10 cells too). The
+call is not the problem — the **kind of hash** is:
+
+- `VI_GIVE_ITEM_TO_PED_ASYNC` (handler RVA `0x192CE10`, request builder `0x192DA80`) reads the hash at block
+  `+0x10` and looks it up at RVA `0x81790` in the **weapon-definition catalog** (168 entries in memory). An
+  unknown hash makes the builder return false; the task still ends with status 5 and nothing is added.
+- The other path, block `+0x14`, is looked up in the **weapon-mod catalog** (825 entries). Neither table holds any
+  of our 62 hashes (checked live, read-only, against pid 3680).
+- Our 62 rows are **inventory item ids** (`weaponkit_*`, `commodity_*`, `ammo_*`) from the save-file table. The
+  hashes are real: 17 are in the runtime dump's `inventory_items` table (`shyncf-source/gta6-runtime-hashes`,
+  incl. Acid `0x1447376B` and Crystal `0x446B2FFD`), 29 more in its `shop_items`. They are just not weapon
+  *definitions*.
+
+What each group needs:
+
+| Group | Needs |
+|---|---|
+| Weapons (12) | the weapon-**definition** hash instead of the `weaponkit_*` id (same native). The runtime dump's `data/items/weapons*.tsv` carries them; 83 of its weapon labels are in the game's 168-entry catalog. |
+| Ammo (10), Consumables (38) | a different native — the one the game's scripts use for plain inventory items. ViceHook's tracer (`trace VI_GIVE_ITEM_TO_PED_ASYNC`, `trace INVENTORY*`) is armed to capture it from a shop purchase or a pickup. |
+
+Already ruled out: the reason cell (the builder reads `+0x20` as a dword, but Kerosene's working call also puts
+it in the high half) and the count mode (the builder never reaches the count switch when the hash is unknown).
+
+Fallback if the item path turns out to be engine-side: `VI_CREATE_WORLD_ITEM_ASYNC` with the item hash and let
+the player pick it up.
+
 | Label | Item name | Hash | Category | Confirmed in game |
 |---|---|---|---|---|
 | Acid | commodity_acid | 0x1447376B | Commodities | yes |
