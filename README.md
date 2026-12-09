@@ -1,6 +1,8 @@
 # 💸 Drop100K — GTA VI PC Port Money Mod
 
-### Press **F8** → fills your **BuckMe** account to **$14,900**. Press **F7** → unfreezes an over-limit account. No game files touched.
+### **2.0 (in development):** press **F8** → a menu with **Items**, **Vehicles** (spawn any car or bike, auto-added when you sit in it), **BuckMe** and **Remove spawned vehicles**. **F7** → unfreezes an over-limit account. No game files touched.
+
+> **Items are not given yet** (cause found, fix pending — see [Drop100K 2.0 — development status](#-drop100k-20--development-status-2026-12-09)). Vehicles and money work in game.
 
 > ## ✅ Works ONLY with this exact setup
 >
@@ -20,16 +22,79 @@
 [![Game: GTA VI](https://img.shields.io/badge/Game-GTA_VI-1.0.2.1-orange?logo=rockstar games&logoColor=white)](#-exactly-what-you-need)
 [![Port: larp-amd](https://img.shields.io/badge/Port-larp--amd_4.6.1-blue)](#-exactly-what-you-need)
 [![Script hook](https://img.shields.io/badge/Script%20hook-ViceHook_0.3.2-green)](#-exactly-what-you-need)
-[![Mod](https://img.shields.io/badge/Mod-Drop100K_1.1-purple)](#-exactly-what-you-need)
+[![Mod](https://img.shields.io/badge/Mod-Drop100K_2.0--dev-purple)](#-drop100k-20--development-status-2026-12-09)
 [![Build](https://img.shields.io/badge/Build-MSVC_19.44_x64%20%7C%20CMake%203.31-9cf)](#-for-developers)
 [![Status](https://img.shields.io/badge/In--game%20test-PENDING%20%28Task%206b%29-yellow)](#%EF%B8%8F-test-status---read-this)
 
 ```
    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
-   █  IN STORY MODE, PRESS  F8 = FILL TO $14,900  █
+   █  IN STORY MODE, PRESS  F8 = MENU (ITEMS, CARS, BUCKME)  █
    █                  F7 = FIX A FROZEN ACCOUNT
    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ```
+
+---
+
+## 🆕 Drop100K 2.0 — development status (2026-12-09)
+
+> 2.0 is **in development**. The menu and the vehicles work in game; the **item give is not working yet** (cause
+> found, fix pending — see below). The money features (BuckMe, F7) are unchanged from 1.1. Everything on this
+> page below this section still describes **1.1**.
+
+### What 2.0 adds
+
+| Feature | State | In-game evidence (`mods\ViceHook.log`) |
+|---|---|---|
+| **F8 opens a menu** (Up/Down, Enter, Backspace, Left/Right to page) instead of filling BuckMe directly. F7 stays the instant fix. | ✅ works | user-confirmed on every screen |
+| **Items** screen: 62-row catalogue (Weapons 12, Ammo 10, Commodities 2, Consumables 38), quantities 1/5/10/25 | ⛔ built, **give adds nothing** | `give 1447376B x1: before 0 after 0 (status 5)` |
+| **Vehicles** screen: 10 shipped cars/bikes (6 cars, 4 motorcycles) with real 64-bit model keys | ✅ works | `spawn Blista (1985) -> spawned 1`, `spawn Buffalo -> spawned 2` |
+| **Auto-add**: sit in any vehicle and it joins the list once, named from a 327-row model table | ✅ works | `vehicle added: zorrusso 0xE2DB…`, `raiden`, `ganado`, `animus`, … |
+| **Persistence**: added vehicles are saved to `mods\Drop100K.vehicles` (one key per line) and reloaded on start / hot reload | ✅ built, installed | `vehicles loaded: N saved row(s)` after Insert |
+| **Spawn** 6 m in front of the player, at most 10 alive, 11th refused (`10 spawned - remove some first`) | ✅ works | `spawn raiden -> spawned 3` |
+| **Remove spawned vehicles**: deletes the empty ones, keeps the one you sit in | ✅ built | `removed N spawned vehicle(s), kept K` |
+| **BuckMe** menu entries: `Fill to $14,900`, `Fix a frozen account` (same logic as F8/F7 in 1.1) | ✅ built | `+$N BuckMe` |
+| Safety: every feature turns itself off with a `Drop100K: … off: <reason>` line instead of crashing; a give task that does not finish keeps its pin (never released early — that crashed the game) | ✅ | — |
+
+Uninstall is now: delete `Drop100K.asi`, `ViceHook.dll` **and `Drop100K.vehicles`** from `mods\`.
+
+### How the spawning works (no game files touched)
+
+Vehicles and items are created by the game's **own script natives** (`VI_CREATE_VEHICLE_ASYNC`,
+`VI_GIVE_ITEM_TO_PED_ASYNC`) called from the plugin's script thread. Two things are needed to call them from a
+plugin, and both were reverse-engineered from the ViceHook author's spawnlab plugin and the game's code:
+
+1. **The running script program and its task-type token.** Natives that return a task object need the type token of
+   the *program* that calls them. The plugin finds the game's TLS block (slot 14 of the `gs:[0x58]` array under
+   larp), reads the heap context at block `+0x1478`, calls the game's own `vtable[4]` to get the program, and
+   scans the program's type table (`+0x148`, 24-byte ranges) for the record whose `+0x10` hash equals the task
+   type (`0xB160382E3F59FF92` for vehicles). Token numbers are per program, so this is cached per program.
+2. **Pinning the task.** The task comes back as a *weak* handle; the garbage collector can move or free it while we
+   poll its status. The game's pin helper (`+0x381A110`) turns it into a strong handle, the plugin polls the status
+   byte (task `+0x12`; 5 = done, ≥ 6 = refused) through the strong-handle table (context `+0x1610`, stride at
+   `+0x161C`), then unpins (`+0x205D410`) **only after status ≥ 5**.
+
+Every raw read is inside `__try/__except`; a fault disables that one feature for the session and logs why.
+
+### Why the item give is not working yet (verified 2026-12-09)
+
+The give call is laid out exactly like Kerosene's working weapon give (10 cells: `0, 0, item, count|-1<<32,
+reason<<32, landing, 0, token`). The game runs it to completion (status 5) but adds nothing because:
+
+- `VI_GIVE_ITEM_TO_PED_ASYNC` looks the hash at block `+0x10` up in the game's **weapon-definition catalog**
+  (168 entries; lookup at RVA `0x81790`) and `+0x14` in the **weapon-mod catalog** (825 entries).
+- Our 62 catalogue rows are **inventory item ids** (`weaponkit_*`, `commodity_*`, `ammo_*`) from the save-file
+  table — real items (17 are in the public runtime dump's `inventory_items`, 29 in `shop_items`), but not weapon
+  definitions, so the request builder returns "nothing to give".
+
+**Next steps** (details in `docs/ITEMS.md` and `HANDOVER.md`):
+
+1. **Weapons** — replace the 12 `weaponkit_*` ids with their weapon-*definition* hashes (same native).
+2. **Ammo and consumables** — these are plain inventory items and need the native the game's own scripts use for
+   them; ViceHook's tracer is armed to capture it from a shop purchase or a pickup.
+3. Fallback: create the item in the world (`VI_CREATE_WORLD_ITEM_ASYNC`) and let the player pick it up.
+
+Then the remaining in-game tests from `PLAN.md` (every item row, all vehicles + Series S, CNF, display modes) and
+the 2.0 docs. Builds: `build.cmd` → `BUILD_EXIT=0`, 0 warnings, `money_tests.exe` **33 PASS**.
 
 ---
 
