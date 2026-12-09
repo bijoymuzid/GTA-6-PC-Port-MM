@@ -39,7 +39,6 @@ uint64_t gLastAction = 0;          // GetTickCount64() of the last give/spawn (2
 uint64_t gCacheProg   = 0;         // token cache: (program, hash) -> token, filled once per session
 uint64_t gCacheHash   = 0;
 uint32_t gCacheToken  = 0;
-int      gProgramSlot = -1;        // TLS slot that yielded the program (for the log line)
 
 // Probes the first and the last byte of [ptr, ptr + bytes): true when both are readable.
 bool readable(uint64_t ptr, uint64_t bytes) {
@@ -54,36 +53,49 @@ bool readable(uint64_t ptr, uint64_t bytes) {
   }
 }
 
-// The program of the current script thread: TLS (gs:[0x58]) -> game TLS block -> thread -> program.
-// Layout from Kerosene's currentProgram(); every read in __try. The block is looked up in the game's TLS
-// slots tls+0x80+8*slot (0..63); the first block whose thread has a program pointer inside the game image
-// wins. Returns 0 when nothing was found (giveItem then reports "script program not found").
+// Copies n bytes from game memory (guarded; false when unreadable or on a fault).
+bool rd(uint64_t p, void* out, size_t n) {
+  if (p == 0 || n == 0 || !readable(p, n)) return false;
+  __try {
+    std::memcpy(out, reinterpret_cast<void*>(p), n);
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
+uint64_t gScriptCtx = 0;         // the script context the program came from (for the log line)
+
+// The program of the current script thread, as the task builder (game RVA 0x192D3C0) finds it: the game's TLS
+// block is *(gs:[0x58] + 0x80) (the emulator's thunk adds 0x80), the script context at block +0x1478, and the
+// program is returned by the context's virtual method [4]. Layout verified in game by ViceHook's spawnlab
+// (docs/reference/spawnlab.cpp lines 58-67). Returns 0 when anything is unreadable.
 uint64_t currentProgram() {
-  uint8_t* base = static_cast<uint8_t*>(getGameBase());
+  gScriptCtx = 0;
   __try {
     const uint64_t tls = __readgsqword(0x58);
     if (tls == 0) return 0;
-    for (int slot = 0; slot < 64; ++slot) {
-      const uint64_t block = *reinterpret_cast<uint64_t*>(tls + 0x80 + 8ull * static_cast<unsigned>(slot));
-      if (block == 0) continue;
-      const uint64_t thread = *reinterpret_cast<uint64_t*>(block + 0x00);
-      if (thread == 0) continue;
-      const uint64_t prog = *reinterpret_cast<uint64_t*>(thread + 0x10);
-      if (prog == 0) continue;
-      if (reinterpret_cast<uint8_t*>(prog) >= base && reinterpret_cast<uint8_t*>(prog) < base + 0x20000000ull) {
-        gProgramSlot = slot;
-        return prog;
-      }
-    }
+    const uint64_t block = *reinterpret_cast<uint64_t*>(tls + 0x80);
+    if (block == 0) return 0;
+    const uint64_t ctx = *reinterpret_cast<uint64_t*>(block + 0x1478);
+    if (ctx == 0) return 0;
+    const uint64_t fn = (*reinterpret_cast<uint64_t**>(ctx))[4];
+    if (fn == 0) return 0;
+    using ProgramFn = uint64_t(__fastcall*)(uint64_t);
+    const uint64_t prog = reinterpret_cast<ProgramFn>(fn)(ctx);
+    gScriptCtx = ctx;
+    return prog;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return 0;
   }
-  return 0;
 }
 
-// Strong-handle lookup Kerosene uses to poll a pinned task: heap context at TLS block +0x1470, slots at
-// +0x1610, stride +0x161C, slot = (handle >> 4) & 0xFFFFFF, object = value & 0x00FFFFFFFFFFFFFF.
-// Returns the object address or 0 when unreadable.
+// A type range of a program: tokens base..end-1 live in `mod`'s records. 24 bytes, as the game stores them.
+struct Range { uint64_t mod; uint64_t x; uint32_t base; uint32_t end; };
+
+// Strong-handle lookup used to poll a pinned task (the GC moves the object and updates the slot): heap context
+// at TLS block +0x1470, slots at +0x1610, stride read from +0x161C, slot = (handle >> 4) & 0xFFFFFF, value =
+// object | 1 << 56. Verified in game by spawnlab (lines 148-159). Returns the object address or 0.
 uint64_t resolveStrong(uint32_t handle) {
   __try {
     const uint64_t tls = __readgsqword(0x58);
@@ -92,66 +104,67 @@ uint64_t resolveStrong(uint32_t handle) {
     if (block == 0) return 0;
     const uint64_t ctx = *reinterpret_cast<uint64_t*>(block + 0x1470);
     if (ctx == 0) return 0;
-    const uint64_t slot = (static_cast<uint64_t>(handle) >> 4) & 0xFFFFFFull;
-    const uint64_t value = *reinterpret_cast<uint64_t*>(ctx + 0x1610 + slot * 0x161Cull);
-    return value & 0x00FFFFFFFFFFFFFFull;
+    const uint64_t slots = *reinterpret_cast<uint64_t*>(ctx + 0x1610);
+    const uint32_t stride = *reinterpret_cast<uint32_t*>(ctx + 0x161C);
+    if (slots == 0 || stride == 0) return 0;
+    uint64_t v = 0;
+    if (!rd(slots + ((static_cast<uint64_t>(handle) >> 4) & 0xFFFFFFull) * static_cast<uint64_t>(stride), &v, 8)) return 0;
+    return v & 0x00FFFFFFFFFFFFFFull;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return 0;
   }
 }
 
-// One type-table entry walk step, guarded: reads count (max 64) and the entry's base and token.
-// Returns false when the table or the entry is unreadable.
-bool readEntry(uint64_t prog, int index, uint64_t& base, uint32_t& token) {
-  __try {
-    const uint32_t count = *reinterpret_cast<uint32_t*>(prog + 0x144);
-    if (static_cast<uint32_t>(index) >= count || index >= 64) return false;
-    const uint64_t entry = prog + 0x148 + 24ull * static_cast<unsigned>(index);
-    base  = *reinterpret_cast<uint64_t*>(entry + 0x10);
-    token = *reinterpret_cast<uint32_t*>(entry + 0x14);
-    return base != 0;
-  } __except (EXCEPTION_EXECUTE_HANDLER) {
-    return false;
-  }
-}
-
-// Scans one entry's records (136 bytes each, hash at +0x10, records pointer at base+0x30) for the hash, in
-// blocks of 1024, at most 200000 records. Returns the record's hash match (true = found).
-bool scanRecords(uint64_t base, uint64_t typeHash, bool& found) {
-  found = false;
-  __try {
-    const uint64_t records = *reinterpret_cast<uint64_t*>(base + 0x30);
-    if (records == 0) return true;   // nothing to scan, no fault
-    for (uint64_t done = 0; done < 200000ull && !found; ) {
-      // One block of up to 1024 records; a fault anywhere ends the scan (returns false).
-      for (uint64_t i = 0; i < 1024ull && done < 200000ull; ++i, ++done) {
-        const uint64_t hash = *reinterpret_cast<uint64_t*>(records + done * 136ull + 0x10);
-        if (hash == typeHash) { found = true; break; }
-      }
-    }
-    return true;
-  } __except (EXCEPTION_EXECUTE_HANDLER) {
-    return false;
-  }
-}
-
-// Token of `typeHash` in the program's type table (0 when not found). Cached once per session.
+// The program's token for a type, found by the type's hash (record +0x10). Tokens are per program: each range's
+// token is its base plus the record's index. Spawnlab lines 126-143, plus a guard on absurd range sizes.
 uint32_t tokenFor(uint64_t prog, uint64_t typeHash) {
   if (prog == 0) return 0;
   if (gCacheProg == prog && gCacheHash == typeHash) return gCacheToken;
+  uint64_t tab = 0;
+  uint32_t count = 0;
+  if (!rd(prog + 0x148, &tab, 8) || !rd(prog + 0x144, &count, 4)) return 0;
+  static uint8_t buf[136 * 4096];
   uint32_t token = 0;
-  for (int index = 0; index < 64 && token == 0; ++index) {
-    uint64_t base = 0;
-    uint32_t candidate = 0;
-    if (!readEntry(prog, index, base, candidate)) break;
-    bool found = false;
-    if (!scanRecords(base, typeHash, found)) break;
-    if (found) token = candidate;
+  for (uint32_t i = 0; i < count && i < 64 && token == 0; ++i) {
+    Range e;
+    uint64_t recs = 0;
+    if (!rd(tab + i * 24ull, &e, 24) || !rd(e.mod + 0x30, &recs, 8)) continue;
+    if (e.end < e.base || e.end - e.base > 1000000u) continue;
+    for (uint32_t first = e.base; first < e.end && token == 0; first += 4096) {
+      const uint32_t n = (e.end - first < 4096) ? (e.end - first) : 4096u;
+      if (!rd(recs + (first - e.base) * 136ull, buf, static_cast<size_t>(n) * 136ull)) break;
+      for (uint32_t k = 0; k < n; ++k) {
+        if (*reinterpret_cast<uint64_t*>(buf + static_cast<size_t>(k) * 136 + 0x10) == typeHash) { token = first + k; break; }
+      }
+    }
   }
-  gCacheProg = prog;
-  gCacheHash = typeHash;
-  gCacheToken = token;
+  if (token != 0) { gCacheProg = prog; gCacheHash = typeHash; gCacheToken = token; }
   return token;
+}
+
+// One diagnostic line with the program's type ranges, logged when no range holds the give type:
+// "Drop100K: type ranges: [0] tokens 0..29307 module 0x... records 0x...; [1] ..." (truncated safely).
+void logTypeRanges(uint64_t prog) {
+  char line[700];
+  int used = std::snprintf(line, sizeof(line), "Drop100K: type ranges:");
+  uint64_t tab = 0;
+  uint32_t count = 0;
+  if (!rd(prog + 0x148, &tab, 8) || !rd(prog + 0x144, &count, 4)) {
+    logLine("Drop100K: type ranges: program table unreadable");
+    return;
+  }
+  for (uint32_t i = 0; i < count && i < 64; ++i) {
+    Range e;
+    uint64_t recs = 0;
+    if (!rd(tab + i * 24ull, &e, 24)) continue;
+    rd(e.mod + 0x30, &recs, 8);
+    if (used < 0 || used >= static_cast<int>(sizeof(line)) - 96) break;
+    used += std::snprintf(line + used, sizeof(line) - static_cast<size_t>(used), " [%u] tokens %u..%u module 0x%llX records 0x%llX;",
+                         static_cast<unsigned>(i), static_cast<unsigned>(e.base), static_cast<unsigned>(e.end ? e.end - 1 : 0),
+                         static_cast<unsigned long long>(e.mod), static_cast<unsigned long long>(recs));
+  }
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
 }
 
 // The engine pin helper (RVA kRvaPin): holder is a 4-cell out block, task the weak task object.
@@ -207,13 +220,14 @@ bool giveItem(uint32_t hash, int count, std::string& result) {
   const uint64_t prog = currentProgram();
   char line[160];
   if (prog != 0) {
-    std::snprintf(line, sizeof(line), "Drop100K: program at %p (tls slot %d)", reinterpret_cast<void*>(prog), gProgramSlot);
+    std::snprintf(line, sizeof(line), "Drop100K: program at %p (ctx %p)", reinterpret_cast<void*>(prog), reinterpret_cast<void*>(gScriptCtx));
     line[sizeof(line) - 1] = '\0';
     logLine(line);
   }
   const uint32_t token = tokenFor(prog, kGiveTypeHash);
   if (token == 0) {
     gItemOff = true;
+    if (prog != 0) logTypeRanges(prog);
     result = (prog == 0) ? "items off: script program not found" : "items off: task type not found";
     return false;
   }
