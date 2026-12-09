@@ -93,21 +93,21 @@ void drawMenu(const menu::Model& m) {
   const float rowH = 0.034f;
   drawRect(0.30f, 0.22f, 0.40f, 0.06f + rowH * static_cast<float>(L.size()), 0x101010C8u);
   for (size_t i = 0; i < L.size(); ++i) {
-    const std::string& text = L[i].first;
+    const std::string& text = L[i].text;
     const float y = 0.25f + rowH * static_cast<float>(i);
     uint32_t color = 0xE0E0E0FFu;
     float size = 0.019f;
     if (i == 0) {                       // title
       color = 0xFFFFFFFFu;
       size = 0.022f;
-    } else if (L[i].second) {           // selected row: bar + amber text with a marker
+    } else if (L[i].selected) {           // selected row: bar + amber text with a marker
       drawRect(0.31f, y - 0.004f, 0.38f, 0.028f, 0x30FFFFFFu);
       color = 0xFFE0A0FFu;
     } else if (text.find("Backspace") != std::string::npos || text.find("F8") != std::string::npos
                || text.find("page") != std::string::npos) {
       color = 0xA0A0A0FFu;              // hint and page lines
     }
-    const std::string line = L[i].second ? ("> " + text) : text;
+    const std::string line = L[i].selected ? ("> " + text) : text;
     drawText(line.c_str(), 0.32f, y, size, color, 0);
   }
 }

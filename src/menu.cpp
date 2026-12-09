@@ -68,7 +68,7 @@ namespace menu {
           d.itemIndex = abs;
           d.quantity = kQuantities[m.qtyIndex];
           m.screen = Screen::Done;
-          m.doneText = "...";
+          m.doneText = "..."; m.doneTone = Tone::Mist;
         } else if (k == Key::Back) m.screen = Screen::Items;
         break;
       }
@@ -83,7 +83,7 @@ namespace menu {
           d.quantity = 0;
           d.vehicleIndex = vehicles::absoluteIndex(m.vehKind, m.vehIndex);
           m.screen = Screen::Done;
-          m.doneText = "spawning...";
+          m.doneText = "spawning..."; m.doneTone = Tone::Mist;
         } else if (k == Key::Back) m.screen = Screen::Root;
         break;
       }
@@ -102,66 +102,71 @@ namespace menu {
     }
   }
 
-  std::vector<std::pair<std::string, bool>> lines(const Model& m) {
-    using Line = std::pair<std::string, bool>;
-    std::vector<Line> L;
+  std::string title(const Model&) { return "DROP100K"; }
+
+  std::string hint(const Model& m) {
+    switch (m.screen) {
+      case Screen::Root:       return "Up/Down move   Enter choose   F8 close";
+      case Screen::Categories: return "Enter choose  Backspace back";
+      case Screen::Items:      return "Left/Right page  Enter choose  Backspace back";
+      case Screen::Quantity:   return "Left/Right amount  Enter give  Backspace back";
+      case Screen::Vehicles:   return "Left/Right car or bike  Enter spawn  Backspace back";
+      case Screen::BuckMe:     return "Enter choose  Backspace back";
+      case Screen::Done:       return "any key to close";
+      case Screen::Closed:
+      default:                 return "";
+    }
+  }
+
+  std::vector<Row> lines(const Model& m) {
+    std::vector<Row> L;
     switch (m.screen) {
       case Screen::Closed:
         break;   // nothing to draw
       case Screen::Root:
-        L.push_back({"Drop100K 2.0", false});
         L.push_back({"Items", m.rootIndex == 0});
         L.push_back({"Vehicles", m.rootIndex == 1});
         L.push_back({"BuckMe", m.rootIndex == 2});
         L.push_back({"Remove spawned vehicles", m.rootIndex == 3});
-        L.push_back({"Up/Down move  Enter choose  F8 close", false});
         break;
       case Screen::Categories:
-        L.push_back({"Items - choose a type", false});
         for (int c = 0; c < items::kCategoryCount; ++c)
           L.push_back({items::categoryName(c), c == m.catIndex});
-        L.push_back({"Enter choose  Backspace back", false});
         break;
       case Screen::Items: {
         const int n = items::countInCategory(m.catIndex);
         const int start = pageStart(m.itemIndex);
         const int end = std::min(start + kRowsPerPage, n);
-        L.push_back({items::categoryName(m.catIndex), false});
         for (int i = start; i < end; ++i)
           L.push_back({items::label(items::absoluteIndex(m.catIndex, i)), i == m.itemIndex});
         if (n > kRowsPerPage)
-          L.push_back({"page " + std::to_string(start / kRowsPerPage + 1) + " of " + std::to_string((n + kRowsPerPage - 1) / kRowsPerPage), false});
-        L.push_back({"Left/Right page  Enter choose  Backspace back", false});
+          L.push_back({"page " + std::to_string(start / kRowsPerPage + 1) + " of "
+                       + std::to_string((n + kRowsPerPage - 1) / kRowsPerPage), false, Tone::Mist});
         break;
       }
       case Screen::Quantity: {
         const int abs = items::absoluteIndex(m.catIndex, m.itemIndex);
         L.push_back({items::label(abs), false});
         L.push_back({"Amount: " + std::to_string(kQuantities[m.qtyIndex]), true});
-        L.push_back({"Left/Right amount  Enter give  Backspace back", false});
         break;
       }
       case Screen::Vehicles: {
         const int n = vehicles::countOfKind(m.vehKind);
         const int start = pageStart(m.vehIndex);
         const int end = std::min(start + kRowsPerPage, n);
-        L.push_back({m.vehKind == 0 ? "Vehicles - Cars" : "Vehicles - Motorcycles", false});
         for (int i = start; i < end; ++i)
           L.push_back({vehicles::label(vehicles::absoluteIndex(m.vehKind, i)), i == m.vehIndex});
         if (n > kRowsPerPage)
-          L.push_back({"page " + std::to_string(start / kRowsPerPage + 1) + " of " + std::to_string((n + kRowsPerPage - 1) / kRowsPerPage), false});
-        L.push_back({"Left/Right car or bike  Enter spawn  Backspace back", false});
+          L.push_back({"page " + std::to_string(start / kRowsPerPage + 1) + " of "
+                       + std::to_string((n + kRowsPerPage - 1) / kRowsPerPage), false, Tone::Mist});
         break;
       }
       case Screen::BuckMe:
-        L.push_back({"BuckMe", false});
         L.push_back({"Fill to $14,900", m.buckmeIndex == 0});
         L.push_back({"Fix a frozen account", m.buckmeIndex == 1});
-        L.push_back({"Enter choose  Backspace back", false});
         break;
       case Screen::Done:
-        L.push_back({m.doneText, false});
-        L.push_back({"any key to close", false});
+        L.push_back({m.doneText, false, m.doneTone});
         break;
       default:
         break;

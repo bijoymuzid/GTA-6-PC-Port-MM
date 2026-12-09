@@ -98,8 +98,8 @@ int main() {
     const bool fixed = d.action == menu::Action::FixBank && m.screen == menu::Screen::Closed;
     menu::Model r; r.screen = menu::Screen::Root; r.rootIndex = 0;
     const auto L = menu::lines(r);
-    check(buck && fixed && L.size() == 6 && L[1].second && !L[0].second,
-          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 6 lines, line 1 selected");
+    check(buck && fixed && L.size() == 4 && L[0].selected && !L[1].selected,
+          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 4 body rows, row 0 selected");
   }
   // Task 1b: Vehicles screen, Done screen, Remove vehicles, paging rows
   {
@@ -136,13 +136,14 @@ int main() {
   {
     menu::Model m; m.screen = menu::Screen::Items; m.catIndex = int(items::Category::Weapons); m.itemIndex = 0;
     auto L = menu::lines(m);
-    const bool first = L.size() == 11 && L[9].first == "page 1 of 2" && L[9].second == false;
+    const bool first = L.size() == 9 && L[8].text == "page 1 of 2" && L[8].selected == false
+                      && L[8].tone == menu::Tone::Mist;
     menu::Decision d;
     menu::press(m, menu::Key::Right, d);
     L = menu::lines(m);
-    // page 2 of 2: 1 title + 4 item rows + 1 page row + 1 footer = 7 lines
-    const bool second = m.itemIndex == 8 && L.size() == 7 && L[5].first == "page 2 of 2";
-    check(first && second, "Items paging: Weapons(12 rows) -> 11 lines 'page 1 of 2'; Right -> itemIndex 8, 'page 2 of 2'");
+    // page 2 of 2: 4 item rows + 1 page row = 5 rows
+    const bool second = m.itemIndex == 8 && L.size() == 5 && L[4].text == "page 2 of 2";
+    check(first && second, "Items paging: Weapons(12 rows) -> 9 rows 'page 1 of 2'; Right -> itemIndex 8, 5 rows 'page 2 of 2'");
   }
   // Task 2: the real data tables
   check(items::kCount == 62, "items::kCount == 62");
@@ -192,6 +193,65 @@ int main() {
     vehicles::gFound.clear();
   }
   // ---- 2.1 menu (PLAN.md Tasks 1 and 3) --------------------------------------------------------------
-  check(menu::lines(menu::Model{}).empty() && countLines(menu::Model{}) == 0, "Closed screen draws no lines");
+  check(menu::lines(menu::Model{}).empty(), "Closed screen draws no lines");
+  {   // (a)
+    menu::Model m;
+    check(menu::title(m) == "DROP100K" && std::strcmp(menu::kAuthor, "Bijoy") == 0
+              && std::strcmp(menu::kVersion, "2.1") == 0,
+          "2.1: title is DROP100K, author is Bijoy, version is 2.1");
+  }
+  {   // (b)
+    menu::Model m; m.screen = menu::Screen::Root;
+    const auto L = menu::lines(m);
+    bool hints = false;
+    for (const auto& r : L)
+      hints = hints || r.text.find("Backspace") != std::string::npos || r.text.find("F8") != std::string::npos;
+    check(L.size() == 4 && L[0].text == "Items" && L[0].selected && L[3].text == "Remove spawned vehicles" && !hints,
+          "2.1: Root body = Items, Vehicles, BuckMe, Remove spawned vehicles; no hint text inside the rows");
+  }
+  {   // (c)
+    menu::Model m; m.screen = menu::Screen::Items; m.catIndex = 0;
+    const auto L = menu::lines(m);
+    const bool weapons = L.size() == 9 && L[8].text == "page 1 of 2" && L[8].tone == menu::Tone::Mist;
+    m.catIndex = int(items::Category::Commodities);
+    const auto C = menu::lines(m);
+    bool page = false;
+    for (const auto& r : C) page = page || r.text.rfind("page", 0) == 0;
+    check(weapons && C.size() == 2 && !page, "2.1: Items page row only when a category has more than 8 rows");
+  }
+  {   // (d)
+    menu::Model m; m.screen = menu::Screen::Vehicles; m.vehKind = 0;
+    const int cars = countLines(m);
+    m.vehKind = 1;
+    const int bikes = countLines(m);
+    check(cars == 6 && bikes == 4, "2.1: Vehicles body = 6 cars or 4 bikes, no page row");
+  }
+  {   // (e)
+    menu::Model m; m.screen = menu::Screen::Quantity; m.catIndex = int(items::Category::Commodities); m.itemIndex = 0;
+    const auto L = menu::lines(m);
+    check(L.size() == 2 && L[0].text == "Acid" && !L[0].selected && L[1].text == "Amount: 1" && L[1].selected,
+          "2.1: Quantity body = the item, then 'Amount: 1' selected");
+  }
+  {   // (f)
+    menu::Model m; m.screen = menu::Screen::Done; m.doneText = "+5 Crystal"; m.doneTone = menu::Tone::Good;
+    const bool good = menu::lines(m).size() == 1 && menu::lines(m)[0].tone == menu::Tone::Good
+                      && menu::lines(m)[0].text == "+5 Crystal";
+    m.doneText = "items off: mod disabled"; m.doneTone = menu::Tone::Bad;
+    const bool bad = menu::lines(m)[0].tone == menu::Tone::Bad;
+    m.doneText = "wait..."; m.doneTone = menu::Tone::Mist;
+    const bool wait = menu::lines(m)[0].tone == menu::Tone::Mist;
+    check(good && bad && wait, "2.1: Done body = one row carrying the tone the action set (Good / Bad / Mist)");
+  }
+  {   // (g)
+    menu::Model m;
+    const bool closed = menu::hint(m) == "";
+    m.screen = menu::Screen::Done;
+    const bool done = menu::hint(m) == "any key to close";
+    m.screen = menu::Screen::Root;
+    const bool root = menu::hint(m).rfind("Up/Down move", 0) == 0;
+    m.screen = menu::Screen::Items;
+    const bool items = menu::hint(m).find("Left/Right page") != std::string::npos;
+    check(closed && done && root && items, "2.1: hint per screen (empty closed, 'any key to close' on Done, keys elsewhere)");
+  }
   return fails;
 }
