@@ -113,13 +113,14 @@ int main() {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Vehicles; m.vehKind = 0; m.vehIndex = 0;
     menu::press(m, menu::Key::Down, d);
     const bool one = m.vehIndex == 1;
-    menu::press(m, menu::Key::Down, d);
+    // Wrap: Down once per row of the kind lands back on the first row.
+    for (int i = 1; i < vehicles::countOfKind(0); ++i) menu::press(m, menu::Key::Down, d);
     const bool wrapped = m.vehIndex == 0;
     m.vehIndex = 0;
     menu::press(m, menu::Key::Confirm, d);
     check(one && wrapped && d.action == menu::Action::SpawnVehicle
               && d.vehicleIndex == vehicles::absoluteIndex(0, 0) && m.screen == menu::Screen::Done,
-          "Vehicles+Down -> 1; +Down -> 0 (wrap); Confirm -> SpawnVehicle(abs 0,0), Done");
+          "Vehicles+Down -> 1; +Down x(count-1) -> 0 (wrap); Confirm -> SpawnVehicle(abs 0,0), Done");
   }
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Done;
@@ -160,10 +161,14 @@ int main() {
             && items::hash(items::absoluteIndex(int(items::Category::Commodities), 0)) == 0x1447376B,
         "counts 2/12/10/38; absoluteIndex(Commodities,0) is Acid 0x1447376B");
   {
-    bool ok = vehicles::countOfKind(0) >= 1 && vehicles::countOfKind(1) >= 1;
-    for (int i = 0; i < vehicles::kCount; ++i)
+    bool ok = vehicles::countOfKind(0) == 6 && vehicles::countOfKind(1) == 4;
+    for (int i = 0; i < vehicles::kCount; ++i) {
       if (vehicles::modelKey(i) == 0) ok = false;
-    check(ok, "vehicles: >=1 car and >=1 motorcycle; all model keys non-zero");
+      if (std::strstr(vehicles::label(i), "placeholder") != nullptr) ok = false;
+      for (int j = i + 1; j < vehicles::kCount; ++j)
+        if (vehicles::modelKey(i) == vehicles::modelKey(j)) ok = false;
+    }
+    check(ok, "vehicles: 6 cars, 4 bikes, keys distinct, no placeholders");
   }
   return fails;
 }
