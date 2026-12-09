@@ -64,7 +64,10 @@ UninstallAppTitle=Drop100K 2.1 Uninstall
 
 [Files]
 Source: "..\dist\Drop100K.asi"; DestDir: "{code:GetLarpDir}\mods"; Flags: ignoreversion
-Source: "..\dist\ViceHook.dll"; DestDir: "{code:GetLarpDir}\mods"; Flags: ignoreversion
+Source: "..\dist\ViceHook.dll"; DestDir: "{code:GetLarpDir}\mods"; Flags: ignoreversion; Check: InstallViceHook
+
+[Dirs]
+Name: "{code:GetLarpDir}\mods"; Flags: uninsneveruninstall
 
 [Icons]
 Name: "{group}\Drop100K log"; Filename: "notepad.exe"; Parameters: """{code:GetLarpDir}\mods\ViceHook.log"""; WorkingDir: "{code:GetLarpDir}\mods"
@@ -148,7 +151,10 @@ end;
 
 function LarpOk(const Dir: string): Boolean;
 begin
-  Result := (Dir <> '') and FileExists(AddBackslash(Dir) + 'bin\larp.exe');
+  { Updated larp layouts may not ship bin\larp.exe at the old place; series-x.cmd + bin\launch.ps1 is the updated-layout marker. }
+  Result := (Dir <> '') and
+    (FileExists(AddBackslash(Dir) + 'bin\larp.exe') or
+     (FileExists(AddBackslash(Dir) + 'series-x.cmd') and FileExists(AddBackslash(Dir) + 'bin\launch.ps1')));
 end;
 
 { Returns AddBackslash(Dir) when Dir itself is a larp folder, else the first larp folder found Depth levels
@@ -211,6 +217,23 @@ end;
 function GetLarpDir(Param: string): String;
 begin
   Result := LarpDir;
+end;
+
+{ Auto-patch rule for an updated larp: a ViceHook.dll already in mods\ that is NOT the bundled 0.3.2 file
+  (different SHA256) is a newer hook shipped by the updated larp - keep it, do not downgrade. Missing or
+  bundled-identical copies are (re)installed. }
+function InstallViceHook(): Boolean;
+var
+  Existing: String;
+begin
+  Existing := AddBackslash(GetLarpDir('')) + 'mods\ViceHook.dll';
+  Result := True;
+  if FileExists(Existing) then
+    try
+      Result := CompareText(GetSHA256OfFile(Existing), 'a3baf57ebe495979ee49126096110a0f1bd1db4a056108f329834700ab0981c3') = 0;
+    except
+      Result := True;
+    end;
 end;
 
 procedure UpdateLarpState;
