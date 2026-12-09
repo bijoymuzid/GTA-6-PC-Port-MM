@@ -1,6 +1,8 @@
 # 💸 Drop100K — GTA VI PC Port Money Mod
 
-### **2.0 (in development):** press **F8** → a menu with **Items**, **Vehicles** (spawn any car or bike, auto-added when you sit in it), **BuckMe** and **Remove spawned vehicles**. **F7** → unfreezes an over-limit account. No game files touched.
+made by **Bijoy**
+
+### **2.1:** press **F8** → a menu with **Items**, **Vehicles** (spawn any car or bike, auto-added when you sit in it), **BuckMe** and **Remove spawned vehicles**. **F7** → unfreezes an over-limit account. No game files touched.
 
 > **Items are not given yet** (cause found, fix pending — see [Drop100K 2.0 — development status](#-drop100k-20--development-status-2026-12-09)). Vehicles and money work in game.
 
@@ -22,7 +24,7 @@
 [![Game: GTA VI](https://img.shields.io/badge/Game-GTA_VI-1.0.2.1-orange?logo=rockstar games&logoColor=white)](#-exactly-what-you-need)
 [![Port: larp-amd](https://img.shields.io/badge/Port-larp--amd_4.6.1-blue)](#-exactly-what-you-need)
 [![Script hook](https://img.shields.io/badge/Script%20hook-ViceHook_0.3.2-green)](#-exactly-what-you-need)
-[![Mod](https://img.shields.io/badge/Mod-Drop100K_2.0--dev-purple)](#-drop100k-20--development-status-2026-12-09)
+[![Mod](https://img.shields.io/badge/Mod-Drop100K_2.1-purple)](#-drop100k-21--development-status-2026-12-09)
 [![Build](https://img.shields.io/badge/Build-MSVC_19.44_x64%20%7C%20CMake%203.31-9cf)](#-for-developers)
 [![Status](https://img.shields.io/badge/In--game%20test-PENDING%20%28Task%206b%29-yellow)](#%EF%B8%8F-test-status---read-this)
 
@@ -35,7 +37,7 @@
 
 ---
 
-## 🆕 Drop100K 2.0 — development status (2026-12-09)
+## 🆕 Drop100K 2.1 — development status (2026-12-09)
 
 > 2.0 is **in development**. The menu and the vehicles work in game; the **item give is not working yet** (cause
 > found, fix pending — see below). The money features (BuckMe, F7) are unchanged from 1.1. Everything on this
@@ -53,6 +55,8 @@
 | **Spawn** 6 m in front of the player, at most 10 alive, 11th refused (`10 spawned - remove some first`) | ✅ works | `spawn raiden -> spawned 3` |
 | **Remove spawned vehicles**: deletes the empty ones, keeps the one you sit in | ✅ built | `removed N spawned vehicle(s), kept K` |
 | **BuckMe** menu entries: `Fill to $14,900`, `Fix a frozen account` (same logic as F8/F7 in 1.1) | ✅ built | `+$N BuckMe` |
+| **Designed menu ("Vice paper")**: navy panel, sunrise bar, Bijoy header on every screen, OK / FAIL / WAIT status on the result screen | ✅ built | screenshots in docs\screens\ |
+| **Installer EXE** (dist\Drop100K-Setup.exe): finds larp by itself, refuses while the game runs, uninstaller in Settings > Apps | ✅ built | Windows Settings > Apps > Drop100K |
 | Safety: every feature turns itself off with a `Drop100K: … off: <reason>` line instead of crashing; a give task that does not finish keeps its pin (never released early — that crashed the game) | ✅ | — |
 
 Uninstall is now: delete `Drop100K.asi`, `ViceHook.dll` **and `Drop100K.vehicles`** from `mods\`.

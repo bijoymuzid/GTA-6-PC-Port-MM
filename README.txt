@@ -1,4 +1,4 @@
-Drop100K 1.1 - F8 / F7 hotkey mod for GTA VI (Xbox Series build 1.0.2.1) under larp-amd
+Drop100K 2.1 - F8 menu mod for GTA VI (Xbox Series build 1.0.2.1) under larp-amd - made by Bijoy
 =====================================================================================
 
 WHAT IT DOES
@@ -9,9 +9,14 @@ WHAT IT DOES
     (over its limit): it removes the excess and the account works again.
     Example: balance $101,263 -> F7 takes $91,263 -> $10,000. Notification: "-$91,263 BuckMe".
   - One press = one action. Holding the key does not repeat (edge-triggered).
-  - Nothing else: no menu, no overlay, no config file. The keys are fixed (F8 / F7).
+  - No config file. The keys are fixed (F8 / F7).
   - The money is in the BANK (BuckMe), not pocket cash. It shows in the pause menu, the
     BuckMe app and at an ATM, and shops that charge BuckMe spend from it.
+
+  THE MENU (2.1)
+  F8 opens the menu: Items, Vehicles, BuckMe, Remove spawned vehicles. Up/Down move, Enter choose,
+  Backspace back, Left/Right page or switch. F7 stays the instant fix. The header of every screen shows
+  the author: Bijoy. The result screen (Done) shows OK / FAIL / WAIT before the result text.
 
   WHY $14,900 AND NOT $100,000 ANY MORE
   BuckMe checking has an account limit that depends on story progress:
@@ -36,12 +41,13 @@ WHAT IT DOES
     Drop100K: BuckMe is at its safe limit ($14,900)   F8 at $14,900 (nothing added)
     Drop100K: BuckMe is already fine ($X)             F7 on an account under $10,000
 
-HOW TO INSTALL (copy only - the game folder is never modified)
-  1. Create the folder  mods\  inside larp's folder (next to series-x.cmd):
-         mkdir "D:\New folder\New folder\mods"
-  2. Copy exactly two files into it:
-         copy dist\Drop100K.asi "D:\New folder\New folder\mods\"
-         copy SDK\bin\ViceHook.dll      "D:\New folder\New folder\mods\"
+HOW TO INSTALL (the game folder is never modified)
+  1. Double-click Drop100K-Setup.exe. It finds your larp folder by itself (the one with series-x.cmd
+     and bin\larp.exe) and installs Drop100K.asi + ViceHook.dll into its mods\ folder. Close the game
+     first. Uninstall: Windows Settings > Apps > Drop100K (or the uninstaller in %LOCALAPPDATA%\Drop100K).
+  2. Manual copy still works:
+        copy dist\Drop100K.asi "D:\New folder\New folder\mods\"
+        copy SDK\bin\ViceHook.dll      "D:\New folder\New folder\mods\"
   larp loads every .dll/.asi in its mods\ folder at startup. ViceHook.dll is the script hook
   (0.3.2, MIT) that loads Drop100K.asi; Drop100K alone does nothing.
 
@@ -56,7 +62,8 @@ KILL SWITCH (mods off, nothing deleted)
   larp then skips its mods folder entirely for that run.
 
 HOW TO UNINSTALL
-  Delete these two files (the empty mods\ folder can stay or go):
+  With the installer: Windows Settings > Apps > Drop100K. Manually, delete these two files (the empty
+   mods\ folder can stay; Drop100K.vehicles is your saved vehicle list - delete it too only to reset it):
          mods\Drop100K.asi
          mods\ViceHook.dll
   The bank balance already added is stored in your save, like any other money.
