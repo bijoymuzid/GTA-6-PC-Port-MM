@@ -137,6 +137,8 @@ void scriptMain() {
     prevFixDown = fixDown;
     const auto action = wallet::decide(false, fixEdge, wallet::game::enabled(), wallet::game::playerInfoValid());
     if (action != wallet::Action::None) runWalletAction(action);
+    // The vehicle the player sits in joins the Vehicles list once (Task 8b); only while the menu is closed.
+    if (gModel.screen == menu::Screen::Closed) spawn::watchPlayerVehicle();
     // While the menu is open the game does not get the keys, and the menu is drawn (after the decision
     // ran, so the Done screen shows the final text on the same frame).
     if (gModel.screen != menu::Screen::Closed) {

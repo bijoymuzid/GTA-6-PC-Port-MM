@@ -66,28 +66,98 @@ bool rd(uint64_t p, void* out, size_t n) {
 
 uint64_t gScriptCtx = 0;         // the script context the program came from (for the log line)
 
-// The program of the current script thread, as the task builder (game RVA 0x192D3C0) finds it: the game's TLS
-// block is *(gs:[0x58] + 0x80) (the emulator's thunk adds 0x80), the script context at block +0x1478, and the
-// program is returned by the context's virtual method [4]. Layout verified in game by ViceHook's spawnlab
-// (docs/reference/spawnlab.cpp lines 58-67). Returns 0 when anything is unreadable.
+// Diagnostic: one line per step of currentProgram() so a failure says which read was empty or faulted.
+// Values are kept in plain integers because __try functions may hold no C++ object.
+uint64_t gDiagTls = 0, gDiagBlock = 0, gDiagCtx = 0, gDiagFn = 0, gDiagProg = 0;
+int      gDiagStep = 0;   // 1 tls, 2 block, 3 ctx, 4 fn, 5 call done; negative = fault at that step
+void logProgramDiag() {
+  char line[260];
+  std::snprintf(line, sizeof(line),
+                "Drop100K: program diag: step %d tls 0x%llX block 0x%llX ctx 0x%llX fn 0x%llX prog 0x%llX",
+                gDiagStep, static_cast<unsigned long long>(gDiagTls), static_cast<unsigned long long>(gDiagBlock),
+                static_cast<unsigned long long>(gDiagCtx), static_cast<unsigned long long>(gDiagFn),
+                static_cast<unsigned long long>(gDiagProg));
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+}
+
+// Reads the script context (block +0x1478) and the heap context (block +0x1470) of a TLS block candidate.
+// Both must be non-null and the context's vtable and method [4] must lie inside the game image.
+bool readContexts(uint64_t block, uint64_t& ctx, uint64_t& heap, uint64_t& fn) {
+  ctx = 0; heap = 0; fn = 0;
+  if (block == 0 || !rd(block + 0x1470, &heap, 8) || !rd(block + 0x1478, &ctx, 8)) return false;
+  if (ctx == 0 || heap == 0) return false;
+  const uint8_t* base = static_cast<const uint8_t*>(getGameBase());
+  const uint8_t* end = base + 0x20000000ull;
+  uint64_t vtable = 0;
+  if (!rd(ctx, &vtable, 8) || vtable == 0) return false;
+  if (!rd(vtable + 4 * 8, &fn, 8) || fn == 0) return false;
+  const uint8_t* f = reinterpret_cast<const uint8_t*>(fn);
+  return f >= base && f < end;
+}
+
+// Diagnostic: the TLS array entries (gs:[0x58] + 8*slot, slots 0..63) whose block has a script or heap
+// context, one line in total, so the real layout can be read from ViceHook.log.
+void logTlsScan(uint64_t tls) {
+  char line[700];
+  int used = std::snprintf(line, sizeof(line), "Drop100K: tls scan (gs:[0x58]=0x%llX):",
+                           static_cast<unsigned long long>(tls));
+  for (int slot = 0; slot < 64 && used >= 0 && used < static_cast<int>(sizeof(line)) - 80; ++slot) {
+    uint64_t block = 0, ctx = 0, heap = 0, fn = 0;
+    if (!rd(tls + 8ull * static_cast<unsigned>(slot), &block, 8) || block == 0) continue;
+    if (!rd(block + 0x1478, &ctx, 8) || !rd(block + 0x1470, &heap, 8)) continue;
+    if (ctx == 0 && heap == 0) continue;
+    used += std::snprintf(line + used, sizeof(line) - static_cast<size_t>(used), " [%d] block 0x%llX ctx 0x%llX heap 0x%llX fn 0x%llX;",
+                          slot, static_cast<unsigned long long>(block), static_cast<unsigned long long>(ctx),
+                          static_cast<unsigned long long>(heap), static_cast<unsigned long long>(fn));
+  }
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+}
+
+int gTlsArrayOff = -1;   // offset added to gs:[0x58] that gave a valid block (-1 = not known yet)
+
+// The program of the current script thread, as the task builder (game RVA 0x192D3C0) finds it: it reads the
+// game's TLS array from gs:[0x58] (redirected by the emulator's thunk), takes slot 0, the script context at
+// block +0x1478, and calls the context's virtual method [4] to get the program. Which array the thunk
+// redirects to is found from evidence, not assumed: the candidates are gs:[0x58] itself (what the game's
+// code reads) and gs:[0x58] + 0x80 (VIctory's redirection); a candidate counts only when it validates.
+// Returns 0 when no candidate validates or anything is unreadable.
 uint64_t currentProgram() {
   gScriptCtx = 0;
+  gDiagStep = 0; gDiagTls = 0; gDiagBlock = 0; gDiagCtx = 0; gDiagFn = 0; gDiagProg = 0;
   __try {
-    const uint64_t tls = __readgsqword(0x58);
-    if (tls == 0) return 0;
-    const uint64_t block = *reinterpret_cast<uint64_t*>(tls + 0x80);
-    if (block == 0) return 0;
-    const uint64_t ctx = *reinterpret_cast<uint64_t*>(block + 0x1478);
-    if (ctx == 0) return 0;
-    const uint64_t fn = (*reinterpret_cast<uint64_t**>(ctx))[4];
-    if (fn == 0) return 0;
+    gDiagTls = __readgsqword(0x58);
+    if (gDiagTls == 0) { gDiagStep = 1; logProgramDiag(); return 0; }
+    static const uint64_t kCandidates[2] = {0x00, 0x80};
+    bool found = false;
+    for (int i = 0; i < 2 && !found; ++i) {
+      const uint64_t off = (gTlsArrayOff >= 0) ? kCandidates[gTlsArrayOff] : kCandidates[i];
+      uint64_t block = 0, ctx = 0, heap = 0, fn = 0;
+      if (!rd(gDiagTls + off, &block, 8) || !readContexts(block, ctx, heap, fn)) {
+        if (gTlsArrayOff >= 0) break;
+        continue;
+      }
+      gDiagBlock = block; gDiagCtx = ctx; gDiagFn = fn; found = true;
+      gTlsArrayOff = (off == 0x80) ? 1 : 0;
+    }
+    if (!found) {
+      gDiagStep = (gDiagBlock == 0) ? 2 : 3;
+      logTlsScan(gDiagTls);
+      logProgramDiag();
+      return 0;
+    }
     using ProgramFn = uint64_t(__fastcall*)(uint64_t);
-    const uint64_t prog = reinterpret_cast<ProgramFn>(fn)(ctx);
-    gScriptCtx = ctx;
-    return prog;
+    gDiagProg = reinterpret_cast<ProgramFn>(gDiagFn)(gDiagCtx);
+    gDiagStep = 5;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
+    gDiagStep = -gDiagStep;
+    logProgramDiag();
     return 0;
   }
+  if (gDiagProg == 0) logProgramDiag();
+  gScriptCtx = gDiagCtx;
+  return gDiagProg;
 }
 
 // A type range of a program: tokens base..end-1 live in `mod`'s records. 24 bytes, as the game stores them.
@@ -100,12 +170,14 @@ uint64_t resolveStrong(uint32_t handle) {
   __try {
     const uint64_t tls = __readgsqword(0x58);
     if (tls == 0) return 0;
-    const uint64_t block = *reinterpret_cast<uint64_t*>(tls + 0x80);
-    if (block == 0) return 0;
-    const uint64_t ctx = *reinterpret_cast<uint64_t*>(block + 0x1470);
-    if (ctx == 0) return 0;
-    const uint64_t slots = *reinterpret_cast<uint64_t*>(ctx + 0x1610);
-    const uint32_t stride = *reinterpret_cast<uint32_t*>(ctx + 0x161C);
+    const uint64_t off = (gTlsArrayOff == 1) ? 0x80ull : 0x00ull;   // the array currentProgram() validated
+    uint64_t block = 0;
+    if (!rd(tls + off, &block, 8) || block == 0) return 0;
+    uint64_t ctx = 0;
+    if (!rd(block + 0x1470, &ctx, 8) || ctx == 0) return 0;
+    uint64_t slots = 0;
+    uint32_t stride = 0;
+    if (!rd(ctx + 0x1610, &slots, 8) || !rd(ctx + 0x161C, &stride, 4)) return 0;
     if (slots == 0 || stride == 0) return 0;
     uint64_t v = 0;
     if (!rd(slots + ((static_cast<uint64_t>(handle) >> 4) & 0xFFFFFFull) * static_cast<uint64_t>(stride), &v, 8)) return 0;
@@ -330,6 +402,7 @@ bool init(char* why, int whyLen) {
       {0x9C8175D8D69C4A3Eull, "vehicles", &gVehNative},    // GET_DRIVER_OF_VEHICLE
       {0x73B58F071DF56F62ull, "vehicles", &gVehNative},    // DELETE_VEHICLE
       {0xFE1F80AD8D9CCCDAull, "vehicles", &gVehNative},    // SET_VEHICLE_ON_GROUND_PROPERLY
+      {0xE5D157829F6B52FEull, "vehicles", &gVehNative},    // GET_VEHICLE_PED_IS_USING (auto-add)
   };
   bool allOk = true;
   for (const Need& n : needs) {
@@ -385,6 +458,28 @@ bool spawnVehicle(int absIndex, std::string& result) {
   line[sizeof(line) - 1] = '\0';
   logLine(line);
   result = std::string("+") + vehicles::label(absIndex);
+  return true;
+}
+
+// ---- Auto-add the vehicle the player sits in (Task 8b) ------------------------------------------
+// Runs every frame while the menu is closed. The model key is read raw (64-bit): the generated
+// GET_ENTITY_MODEL wrapper returns a 32-bit Hash and would cut the key.
+bool watchPlayerVehicle() {
+  if (!wallet::game::enabled() || !gVehNative || !gItemInitDone) return false;
+  const Entity player = PLAYER::PLAYER_PED_ID();
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) return false;
+  const uint64_t key = vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, veh);   // GET_ENTITY_MODEL (raw)
+  if (key == 0 || vehicles::known(key)) return false;
+  if (!vehicles::addFound(key)) return false;
+  const vehicles::Entry& e = vehicles::gFound.back();
+  char line[180];
+  std::snprintf(line, sizeof(line), "Drop100K: vehicle added: %s 0x%016llX", e.label,
+                static_cast<unsigned long long>(key));
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  std::string note = std::string("Vehicles: added ") + e.label;
+  showNotification(note.c_str());
   return true;
 }
 

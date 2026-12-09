@@ -170,5 +170,24 @@ int main() {
     }
     check(ok, "vehicles: 6 cars, 4 bikes, keys distinct, no placeholders");
   }
+  {
+    const vehicles::Known* b = vehicles::find(0x4892BE1F9E76DE37ull);
+    const vehicles::Known* t = vehicles::find(0xBBE573F0B7DA49A8ull);
+    check(b && std::strcmp(b->name, "banshee") == 0 && t && t->motorcycle
+              && vehicles::find(0x6B13B6B43F959856ull) == nullptr,
+          "vehicles::find: banshee named, Double-T is a motorcycle, the player key is no vehicle");
+  }
+  {
+    vehicles::gFound.clear();
+    const int before = vehicles::countOfKind(0);
+    const bool added = vehicles::addFound(0x6D2E53BDC0867BE1ull);      // burrito (car in the tsv)
+    const bool again = vehicles::addFound(0x6D2E53BDC0867BE1ull);
+    const int after = vehicles::countOfKind(0);
+    const int last = vehicles::absoluteIndex(0, after - 1);
+    check(added && !again && vehicles::known(0x4892BE1F9E76DE37ull) && after == before + 1
+              && std::strcmp(vehicles::label(last), "burrito") == 0,
+          "vehicles::addFound: adds burrito once, not twice, as the last car");
+    vehicles::gFound.clear();
+  }
   return fails;
 }
