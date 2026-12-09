@@ -435,7 +435,10 @@ bool spawnVehicle(int absIndex, std::string& result) {
   const uint64_t now = GetTickCount64();
   if (now - gLastAction < 2000ull) { result = "wait..."; return false; }
   if (spawnedCount() >= static_cast<int>(kMaxSpawned)) { result = "10 spawned - remove some first"; return false; }
-  if (absIndex < 0 || absIndex >= vehicles::kCount) { result = "vehicles off: bad index"; return false; }
+  if (absIndex < 0 || absIndex >= vehicles::kCount + int(vehicles::gFound.size())) {
+    result = "vehicles off: bad index";
+    return false;
+  }
 
   // 6 m in front of the player, at the player's height, heading = the player's heading (radians).
   const Entity player = PLAYER::PLAYER_PED_ID();
