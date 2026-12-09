@@ -387,6 +387,28 @@ namespace vehicles {
     gFound.push_back(e);
     return true;
   }
+
+  // The found rows survive a plugin reload and a game restart: every added key is appended to a text file
+  // beside the plugin (mods\Drop100K.vehicles, one 16-hex-digit key per line) and read back at startup.
+  // Unknown keys are named "Model 0x..." until a later build names them; known ones take the tsv name.
+  inline bool loadFound(const char* path) {
+    FILE* f = nullptr;
+    if (fopen_s(&f, path, "r") != 0 || !f) return false;
+    char line[64];
+    while (std::fgets(line, sizeof(line), f)) {
+      unsigned long long key = 0;
+      if (sscanf_s(line, "%16llX", &key) == 1) addFound(static_cast<uint64_t>(key));
+    }
+    std::fclose(f);
+    return true;
+  }
+  inline bool saveFound(const char* path, uint64_t key) {   // appends one key; false when it could not be written
+    FILE* f = nullptr;
+    if (fopen_s(&f, path, "a") != 0 || !f) return false;
+    std::fprintf(f, "%016llX\n", static_cast<unsigned long long>(key));
+    std::fclose(f);
+    return true;
+  }
   inline int countOfKind(int kind) {                 // kind: 0 Car, 1 Motorcycle (shipped rows first)
     int n = 0;
     for (int i = 0; i < kCount; ++i)

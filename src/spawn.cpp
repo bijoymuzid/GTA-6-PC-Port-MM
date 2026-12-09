@@ -415,6 +415,36 @@ void noteMissing(char* why, int whyLen, const char* feature, uint64_t id) {
   std::snprintf(why + used, static_cast<size_t>(whyLen) - used, "%s", line);
 }
 
+// The found-vehicles file beside the plugin: <folder of Drop100K.asi>\Drop100K.vehicles. Empty when unknown.
+void vehiclesFilePath(char* out, size_t n) {
+  out[0] = '\0';
+  HMODULE self = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          reinterpret_cast<LPCWSTR>(&vehiclesFilePath), &self)) return;
+  wchar_t w[MAX_PATH] = {0};
+  const DWORD len = GetModuleFileNameW(self, w, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) return;
+  for (DWORD i = len; i > 0; --i) {
+    if (w[i - 1] == L'\\') { w[i] = 0; break; }
+  }
+  char narrow[MAX_PATH] = {0};
+  if (WideCharToMultiByte(CP_ACP, 0, w, -1, narrow, MAX_PATH, nullptr, nullptr) == 0) return;
+  std::snprintf(out, n, "%sDrop100K.vehicles", narrow);
+}
+
+// Loads the saved vehicle keys (one 16-hex-digit key per line) into the Vehicles list. Logged once.
+void loadSavedVehicles() {
+  char path[MAX_PATH];
+  vehiclesFilePath(path, sizeof(path));
+  const size_t before = vehicles::gFound.size();
+  if (!vehicles::loadFound(path)) return;   // no file yet: nothing was ever added
+  char line[160];
+  std::snprintf(line, sizeof(line), "Drop100K: vehicles loaded: %u saved row(s) from Drop100K.vehicles",
+                static_cast<unsigned>(vehicles::gFound.size() - before));
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+}
+
 bool init(char* why, int whyLen) {
   if (why != nullptr && whyLen > 0) why[0] = '\0';
   gItemNative = true;
@@ -442,6 +472,7 @@ bool init(char* why, int whyLen) {
     allOk = false;
     noteMissing(why, whyLen, n.feature, n.id);
   }
+  loadSavedVehicles();
   gItemInitDone = true;
   if (allOk) logLine("Drop100K: natives ok (items, vehicles)");
   return allOk;
@@ -507,6 +538,11 @@ bool watchPlayerVehicle() {
   if (key == 0 || vehicles::known(key)) return false;
   if (!vehicles::addFound(key)) return false;
   const vehicles::Entry& e = vehicles::gFound.back();
+  {
+    char path[MAX_PATH];
+    vehiclesFilePath(path, sizeof(path));
+    vehicles::saveFound(path, key);   // kept across reloads and restarts
+  }
   char line[180];
   std::snprintf(line, sizeof(line), "Drop100K: vehicle added: %s 0x%016llX", e.label,
                 static_cast<unsigned long long>(key));
