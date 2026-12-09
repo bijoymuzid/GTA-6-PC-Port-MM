@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
 #include "main.h"       // ViceHook SDK (pulls in types.h)
@@ -16,7 +17,7 @@
 #include "spawn.h"
 
 namespace {
-constexpr const char* kVersion = "2.0";
+constexpr const char* kVersion = menu::kVersion;   // "2.1"
 
 // A menu key press that went down this frame, waiting for the script fiber (0 = none, else (int)menu::Key + 1).
 std::atomic<int> gPendingKey{0};
@@ -67,10 +68,14 @@ void runWalletAction(wallet::Action action) {
 void handleDecision(const menu::Decision& d) {
   switch (d.action) {
     case menu::Action::GiveItem:
-      spawn::giveItem(items::hash(d.itemIndex), d.quantity, gModel.doneText);
+      gModel.doneTone = spawn::giveItem(items::hash(d.itemIndex), d.quantity, gModel.doneText)
+                            ? menu::Tone::Good
+                            : (gModel.doneText == "wait..." ? menu::Tone::Mist : menu::Tone::Bad);
       break;
     case menu::Action::SpawnVehicle:
-      spawn::spawnVehicle(d.vehicleIndex, gModel.doneText);
+      gModel.doneTone = spawn::spawnVehicle(d.vehicleIndex, gModel.doneText)
+                            ? menu::Tone::Good
+                            : (gModel.doneText == "wait..." ? menu::Tone::Mist : menu::Tone::Bad);
       break;
     case menu::Action::RemoveVehicles: {
       std::string r;
@@ -86,30 +91,47 @@ void handleDecision(const menu::Decision& d) {
   }
 }
 
-// The menu panel: a dark rect, one row per line, a highlight bar behind the selected row.
+// The menu panel (2.1 "Vice paper"): navy ground, a teal-to-orange bar on top, a header band with the title,
+// the version and the author, the body rows, and a footer band with the key hint. Everything is in window
+// fractions (ViceHook overlay); the layout scales with the window.
 void drawMenu(const menu::Model& m) {
   const auto L = menu::lines(m);
   if (L.empty()) return;
-  const float rowH = 0.034f;
-  drawRect(0.30f, 0.22f, 0.40f, 0.06f + rowH * static_cast<float>(L.size()), 0x101010C8u);
+  constexpr float panelX = 0.285f, panelW = 0.43f, pad = 0.018f;
+  constexpr float barH = 0.008f, headH = 0.085f, rowH = 0.036f, hintH = 0.032f;
+  constexpr float titleSize = 0.030f, authSize = 0.015f, rowSize = 0.020f, hintSize = 0.0145f, doneSize = 0.028f;
+  constexpr float aspect = 16.f / 9.f;
+  const float panelY = (m.screen == menu::Screen::Done) ? 0.34f : 0.16f;
+  const float panelH = barH + headH + rowH * static_cast<float>(L.size()) + hintH;
+
+  drawRect(panelX, panelY, panelW, panelH, menu::kInk);
+  drawRect(panelX, panelY + barH, panelW, headH, menu::kInkDeep);
+  drawRect(panelX, panelY, panelW * 0.6f, barH, menu::kSunriseA);
+  drawRect(panelX + panelW * 0.6f, panelY, panelW * 0.4f, barH, menu::kSunriseB);
+  drawRect(panelX, panelY + panelH - hintH, panelW, hintH, menu::kInkDeep);
+
+  drawText(menu::title(m).c_str(), panelX + pad, panelY + barH + 0.012f, titleSize, menu::kPaper, 0);
+  drawText(menu::kVersion, panelX + panelW - pad, panelY + barH + 0.020f, authSize, menu::kMist, 2);
+  drawText(menu::kAuthor, panelX + pad, panelY + barH + headH - 0.022f, authSize, menu::kMist, 0);
+
   for (size_t i = 0; i < L.size(); ++i) {
-    const std::string& text = L[i].text;
-    const float y = 0.25f + rowH * static_cast<float>(i);
-    uint32_t color = 0xE0E0E0FFu;
-    float size = 0.019f;
-    if (i == 0) {                       // title
-      color = 0xFFFFFFFFu;
-      size = 0.022f;
-    } else if (L[i].selected) {           // selected row: bar + amber text with a marker
-      drawRect(0.31f, y - 0.004f, 0.38f, 0.028f, 0x30FFFFFFu);
-      color = 0xFFE0A0FFu;
-    } else if (text.find("Backspace") != std::string::npos || text.find("F8") != std::string::npos
-               || text.find("page") != std::string::npos) {
-      color = 0xA0A0A0FFu;              // hint and page lines
+    const menu::Row& row = L[i];
+    const float y = panelY + barH + headH + rowH * static_cast<float>(i);
+    if (row.selected) drawRect(panelX + 0.006f, y + 0.004f, panelW - 0.012f, rowH - 0.008f, 0x2E88A64Du);
+    if (m.screen == menu::Screen::Done) {
+      const char* word = (row.tone == menu::Tone::Good) ? "OK" : (row.tone == menu::Tone::Bad) ? "FAIL" : "WAIT";
+      const uint32_t color = (row.tone == menu::Tone::Good) ? menu::kGood
+                             : (row.tone == menu::Tone::Bad) ? menu::kBad : menu::kMist;
+      drawText(word, panelX + pad, y, doneSize, color, 0);
+      const float wordW = static_cast<float>(std::strlen(word) + 2) * menu::kGlyphW * doneSize * aspect;
+      drawText(row.text.c_str(), panelX + pad + wordW, y, doneSize, menu::kPaper, 0);
+    } else if (row.tone == menu::Tone::Mist) {
+      drawText(row.text.c_str(), panelX + pad, y + 0.008f, authSize, menu::kMist, 0);
+    } else {
+      drawText(row.text.c_str(), panelX + pad, y, rowSize, menu::kPaper, 0);
     }
-    const std::string line = L[i].selected ? ("> " + text) : text;
-    drawText(line.c_str(), 0.32f, y, size, color, 0);
   }
+  drawText(menu::hint(m).c_str(), panelX + pad, panelY + panelH - hintH + 0.009f, hintSize, menu::kMist, 0);
 }
 
 void scriptMain() {
