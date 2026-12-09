@@ -115,7 +115,7 @@ void logTlsScan(uint64_t tls) {
   logLine(line);
 }
 
-int gTlsArrayOff = -1;   // offset added to gs:[0x58] that gave a valid block (-1 = not known yet)
+int gTlsArrayOff = -1;   // TLS slot (index into the gs:[0x58] array) that holds the game's block (-1 = not found yet)
 
 // The program of the current script thread, as the task builder (game RVA 0x192D3C0) finds it: it reads the
 // game's TLS array from gs:[0x58] (redirected by the emulator's thunk), takes slot 0, the script context at
@@ -129,20 +129,37 @@ uint64_t currentProgram() {
   __try {
     gDiagTls = __readgsqword(0x58);
     if (gDiagTls == 0) { gDiagStep = 1; logProgramDiag(); return 0; }
-    static const uint64_t kCandidates[2] = {0x00, 0x80};
+    // The game's TLS slot is whatever index the emulator gave the mapped image (14 under larp in one run,
+    // 16 under VIctory): found by scanning, not assumed - the way ViceHook's own spawn code finds it.
+    int slot = gTlsArrayOff;
     bool found = false;
-    for (int i = 0; i < 2 && !found; ++i) {
-      const uint64_t off = (gTlsArrayOff >= 0) ? kCandidates[gTlsArrayOff] : kCandidates[i];
-      uint64_t block = 0, ctx = 0, heap = 0, fn = 0;
-      if (!rd(gDiagTls + off, &block, 8) || !readContexts(block, ctx, heap, fn)) {
-        if (gTlsArrayOff >= 0) break;
-        continue;
+    if (slot < 0) {
+      for (int i = 0; i < 64 && !found; ++i) {
+        uint64_t block = 0, ctx = 0, heap = 0, fn = 0;
+        if (!rd(gDiagTls + 8ull * static_cast<unsigned>(i), &block, 8) || !readContexts(block, ctx, heap, fn)) continue;
+        gDiagBlock = block; gDiagCtx = ctx; gDiagFn = fn; found = true; slot = i;
       }
-      gDiagBlock = block; gDiagCtx = ctx; gDiagFn = fn; found = true;
-      gTlsArrayOff = (off == 0x80) ? 1 : 0;
+    } else {
+      uint64_t block = 0, ctx = 0, heap = 0, fn = 0;
+      if (rd(gDiagTls + 8ull * static_cast<unsigned>(slot), &block, 8) && readContexts(block, ctx, heap, fn)) {
+        gDiagBlock = block; gDiagCtx = ctx; gDiagFn = fn; found = true;
+      } else {
+        slot = -1;   // the cached slot stopped answering: scan again next time
+      }
+    }
+    gTlsArrayOff = slot;
+    if (found) {
+      static int loggedSlot = -2;   // the slot is logged when it is first found or changes
+      if (loggedSlot != slot) {
+        loggedSlot = slot;
+        char sl[80];
+        std::snprintf(sl, sizeof(sl), "Drop100K: game TLS slot is %d (ctx 0x%llX)", slot, static_cast<unsigned long long>(gDiagCtx));
+        sl[sizeof(sl) - 1] = 0;
+        logLine(sl);
+      }
     }
     if (!found) {
-      gDiagStep = (gDiagBlock == 0) ? 2 : 3;
+      gDiagStep = 3;
       logTlsScan(gDiagTls);
       logProgramDiag();
       return 0;
@@ -170,7 +187,7 @@ uint64_t resolveStrong(uint32_t handle) {
   __try {
     const uint64_t tls = __readgsqword(0x58);
     if (tls == 0) return 0;
-    const uint64_t off = (gTlsArrayOff == 1) ? 0x80ull : 0x00ull;   // the array currentProgram() validated
+    const uint64_t off = (gTlsArrayOff >= 0) ? 8ull * static_cast<unsigned>(gTlsArrayOff) : 0x70ull;   // slot 14 = larp's
     uint64_t block = 0;
     if (!rd(tls + off, &block, 8) || block == 0) return 0;
     uint64_t ctx = 0;
