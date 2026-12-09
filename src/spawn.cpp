@@ -250,17 +250,35 @@ bool giveItem(uint32_t hash, int count, std::string& result) {
     result = "items off: pin failed";
     return false;
   }
+  {
+    char pinLine[128];
+    std::snprintf(pinLine, sizeof(pinLine), "Drop100K: pin handle 0x%08X, task %p", static_cast<unsigned>(holder[0]),
+                  reinterpret_cast<void*>(task));
+    pinLine[sizeof(pinLine) - 1] = '\0';
+    logLine(pinLine);
+  }
 
   // Poll: status is byte 2 of the qword at task+0x10; 5 = done, other >= 5 = refused.
   int status = 0;
+  bool finished = false;
   for (int frame = 0; frame < kGiveFrames; ++frame) {
     const uint64_t at = resolveStrong(static_cast<uint32_t>(holder[0]));
     status = taskStatus(at);
-    if (status >= 5) break;
+    if (status >= 5) { finished = true; break; }
     WAIT(0);
   }
-  // Unpin always, exactly once, here - after the poll, never before the task reached status >= 5
-  // on its own (releasing early crashed the game in Kerosene's tests).
+  // A task that never reached status 5 is never unpinned: releasing an unfinished task crashed the game
+  // (Kerosene / spawnlab). The one kept strong handle is harmless; the item give turns itself off instead.
+  if (!finished) {
+    char stuck[128];
+    gItemOff = true;
+    std::snprintf(stuck, sizeof(stuck), "Drop100K: items off: task did not finish (status %d) - pin kept", status);
+    stuck[sizeof(stuck) - 1] = '\0';
+    logLine(stuck);
+    result = "items off: task did not finish";
+    return false;
+  }
+  // Unpin exactly once, here - after the task reached status >= 5.
   callUnpin(holder);
 
   const int after = INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID(inv, hash, FALSE);
