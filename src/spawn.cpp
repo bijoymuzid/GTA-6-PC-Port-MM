@@ -304,6 +304,14 @@ bool giveItem(uint32_t hash, int count, std::string& result) {
   const Entity ped = PLAYER::PLAYER_PED_ID();
   const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(ped);
   const int before = INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID(inv, hash, FALSE);
+  // Diagnostic: the ped and the inventory id the count was read from (no raw game calls here).
+  {
+    char d[160];
+    std::snprintf(d, sizeof(d), "Drop100K: give diag: ped %016llX:%016llX inv %d before %d",
+                  static_cast<unsigned long long>(ped.a), static_cast<unsigned long long>(ped.b), inv, before);
+    d[sizeof(d) - 1] = '\0';
+    logLine(d);
+  }
 
   // Task-type token of the running script program.
   const uint64_t prog = currentProgram();
@@ -322,14 +330,15 @@ bool giveItem(uint32_t hash, int count, std::string& result) {
   }
 
   // The give: a weak task object comes back (Entity is pushed as two cells by vh::invoke).
-  // Cell layout read from the native's handler (game RVA 0x192DA80, which gets the cells after the ped):
-  // +0x00 guid (2 cells), +0x10 item hash, +0x14 named-item id (0), +0x18 landing, +0x1C count,
-  // +0x20 reason, +0x24 second reason (0), then the token. (The old call had the hash one cell too far
-  // right, which the handler read as a named-item id, failed the lookup, and finished with status 5 and
-  // nothing given.)
-  const uint64_t landingCount = (static_cast<uint64_t>(static_cast<uint32_t>(count)) << 32) | 2ull;   // landing 2 = store
-  const Any task = WEAPON::VI_GIVE_ITEM_TO_PED_ASYNC(ped, (Any)0, (Any)0, (Any)hash, landingCount,
-                                             kGiveReason, (Any)0, (Any)0, static_cast<int>(token));
+  // Cell layout, read from the native's handler (game RVA 0x192DA80, which gets the cells after the ped):
+  //   block +0x00 guid (2 cells), +0x10 item hash, +0x14 named-item id (0), +0x18 count mode (0 = the item's
+  //   default stack x count), +0x1C count, +0x20 reason, +0x24 second reason, +0x28 landing (2 = store, skips the
+  //   room check), +0x2C what to do when there is no room (0 = refuse), then the token.
+  // The SDK wrapper takes the block as Any cells: guid lo, guid hi, hash, mode|count<<32, reason, landing.
+  const uint64_t modeCount = (static_cast<uint64_t>(static_cast<uint32_t>(count)) << 32) | 0ull;        // mode 0
+  const uint64_t landingNoRoom = (0ull << 32) | 2ull;                                                  // landing 2, no-room 0
+  const Any task = WEAPON::VI_GIVE_ITEM_TO_PED_ASYNC(ped, (Any)0, (Any)0, (Any)hash, modeCount,
+                                             kGiveReason, landingNoRoom, (Any)0, static_cast<int>(token));
   gLastAction = GetTickCount64();
 
   // Pin it so the engine keeps the task alive while we poll.
