@@ -568,7 +568,7 @@ int removeSpawned(std::string& result) {
                   static_cast<unsigned long long>(v.a), static_cast<unsigned long long>(v.b));
     pre[sizeof(pre) - 1] = '\0';
     logLine(pre);
-    VEHICLE::DELETE_VEHICLE(v.a);   // generated wrapper: Any = one cell (natives.h DELETE_VEHICLE)
+    ENTITY::DELETE_ENTITY(v.a);   // Attempt 2 (Task 4d): generated wrapper, Any = one cell; DELETE_VEHICLE faulted in-game on both two-cell and one-cell forms
     ++removed;
   }
   gSpawned = still;   // kept (occupied) vehicles stay tracked; the old clear() dropped them forever
