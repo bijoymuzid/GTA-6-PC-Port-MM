@@ -35,6 +35,7 @@ bool     gVehNative  = false;      // set by init: every native the vehicle feat
 bool     gPlayerNative = false;    // set by init: every native the heal feature needs exists
 bool     gVehicleFxNative = false; // set by init: every native the repair/clean features need exists
 bool     gClockNative = false;     // set by init: every native the time feature needs exists
+bool     gWeatherNative = false;   // set by init: every native the weather feature needs exists
 bool     gItemInitDone = false;    // init() ran (the native check needs the script fiber)
 bool     gItemOff    = false;      // item give disabled itself (fault); the rest of the menu keeps working
 uint64_t gLastAction = 0;          // GetTickCount64() of the last give/spawn (2-second cooldown)
@@ -455,6 +456,7 @@ bool init(char* why, int whyLen) {
   gPlayerNative = true;
   gVehicleFxNative = true;
   gClockNative = true;
+  gWeatherNative = true;
   struct Need { uint64_t id; const char* feature; bool* flag; };
   const Need needs[] = {
       {0x6471F11FF69D8A77ull, "items",    &gItemNative},   // PLAYER_PED_ID
@@ -476,6 +478,12 @@ bool init(char* why, int whyLen) {
       {0x562E51A9867EED7Dull, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_FIXED
       {0x116EA2F58A73CB9Full, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_DIRT_LEVEL
       {0x04D21127C5AD3A60ull, "clock", &gClockNative},     // SET_CLOCK_TIME
+      {0x3BD903475A3C78C9ull, "player", &gPlayerNative},   // SET_ENTITY_INVINCIBLE
+      {0x6D738559B1B46693ull, "player", &gPlayerNative},   // CLEAR_PLAYER_WANTED_LEVEL
+      {0xECE1B51627A201A3ull, "weatherfx", &gWeatherNative}, // CLEAR_WEATHER_TYPE_PERSIST
+      {0x6D40C881B2E5A6F3ull, "clock", &gClockNative},     // PAUSE_CLOCK
+      {0xF8A2AA2669087595ull, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_DOORS_LOCKED
+      {0x8B353295CA526C73ull, "vehiclefx", &gVehicleFxNative}, // MODIFY_VEHICLE_TOP_SPEED
   };
   bool allOk = true;
   for (const Need& n : needs) {
@@ -609,11 +617,69 @@ static bool setTimeOfDay(int hour, std::string& result) {
   std::snprintf(line, sizeof(line), "Drop100K: time set to %02d:00", hour);
   line[sizeof(line) - 1] = '\0';
   logLine(line);
-  result = (hour == 12) ? "time set to noon" : "time set to midnight";
+  result = (hour == 12) ? "time set to noon" : (hour == 8) ? "time set to morning" : "time set to midnight";
   return true;
 }
 
 bool setDay(std::string& result) { return setTimeOfDay(12, result); }
 bool setNight(std::string& result) { return setTimeOfDay(23, result); }
+bool setMorning(std::string& result) { return setTimeOfDay(8, result); }
+
+// ---- Extras (Tier 2, experimental): god, wanted, weather, freeze, lock, boost. Effects judged in-game (Task 6i). ----
+bool setGodMode(bool on, std::string& result) {
+  if (!gPlayerNative) { result = "god off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "god off: player not found"; return false; }
+  ENTITY::SET_ENTITY_INVINCIBLE(ped, on ? TRUE : FALSE);
+  logLine(on ? "Drop100K: god mode on" : "Drop100K: god mode off");
+  result = on ? "god mode on" : "god mode off";
+  return true;
+}
+
+bool clearWanted(std::string& result) {
+  if (!gPlayerNative) { result = "wanted off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "wanted off: player not found"; return false; }
+  PLAYER::CLEAR_PLAYER_WANTED_LEVEL(ped);   // ped handle stands in for the player ref (only handle we have) - judged by effect in-game
+  logLine("Drop100K: wanted cleared");
+  result = "wanted cleared";
+  return true;
+}
+
+bool clearWeather(std::string& result) {
+  if (!gWeatherNative) { result = "weather off: a native is missing"; return false; }
+  MISC::CLEAR_WEATHER_TYPE_PERSIST();
+  logLine("Drop100K: weather cleared");
+  result = "weather cleared";
+  return true;
+}
+
+bool setFrozenTime(bool on, std::string& result) {
+  if (!gClockNative) { result = "time off: a native is missing"; return false; }
+  CLOCK::PAUSE_CLOCK(on ? TRUE : FALSE, FALSE);
+  logLine(on ? "Drop100K: time frozen" : "Drop100K: time unfrozen");
+  result = on ? "time frozen" : "time unfrozen";
+  return true;
+}
+
+bool setVehicleLocked(bool on, std::string& result) {
+  if (!gVehicleFxNative) { result = "doors off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "doors off: not in a vehicle"; return false; }
+  VEHICLE::SET_VEHICLE_DOORS_LOCKED(veh, on ? 2 : 1);
+  logLine(on ? "Drop100K: doors locked" : "Drop100K: doors unlocked");
+  result = on ? "doors locked" : "doors unlocked";
+  return true;
+}
+
+bool setVehicleBoost(bool on, std::string& result) {
+  if (!gVehicleFxNative) { result = "boost off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "boost off: not in a vehicle"; return false; }
+  VEHICLE::MODIFY_VEHICLE_TOP_SPEED(veh, on ? 1.5f : 1.0f);
+  logLine(on ? "Drop100K: boost on" : "Drop100K: boost off");
+  result = on ? "boost on" : "boost off";
+  return true;
+}
 
 }  // namespace spawn
