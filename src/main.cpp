@@ -1,4 +1,4 @@
-// Drop100K 2.0 - ViceHook plugin. F8 opens the menu (Items, Vehicles, BuckMe, Remove spawned vehicles);
+// Drop100K 2.0 - ViceHook plugin. F8 opens the menu (Items, Vehicles, BuckMe);
 // F7 (instant, menu closed) lowers an over-limit (frozen) account. Registration, key handling, drawing
 // and the script loop live here; the money logic is in wallet.h, the menu state machine in menu.h, the
 // spawning layer in spawn.h.
@@ -77,12 +77,6 @@ void handleDecision(const menu::Decision& d) {
                             ? menu::Tone::Good
                             : (gModel.doneText == "wait..." ? menu::Tone::Mist : menu::Tone::Bad);
       break;
-    case menu::Action::RemoveVehicles: {
-      std::string r;
-      const int removed = spawn::removeSpawned(r);
-      showNotification((std::to_string(removed) + " removed").c_str());
-      break;
-    }
     case menu::Action::FillBank: runWalletAction(wallet::Action::AddToBank); break;
     case menu::Action::FixBank: runWalletAction(wallet::Action::FixBank); break;
     case menu::Action::None:

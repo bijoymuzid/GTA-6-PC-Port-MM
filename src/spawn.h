@@ -10,7 +10,6 @@ namespace spawn {
   bool init(char* why, int whyLen);
   bool giveItem(uint32_t hash, int count, std::string& result);        // true = count rose by `count`
   bool spawnVehicle(int vehiclesAbsIndex, std::string& result);        // true = vehicle created
-  int  removeSpawned(std::string& result);                             // number deleted
   int  spawnedCount();
   // Adds the vehicle the player sits in to the Vehicles list when it is not there yet (Task 8b).
   // true = a row was added (and a notification shown). Call once per frame, menu closed.

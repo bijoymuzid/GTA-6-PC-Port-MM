@@ -58,8 +58,8 @@ int main() {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
     menu::press(m, menu::Key::Down, d);
     const bool one = m.rootIndex == 1;
-    for (int i = 0; i < 3; ++i) menu::press(m, menu::Key::Down, d);
-    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x3 -> 0 (wrap through all four)");
+    for (int i = 0; i < 2; ++i) menu::press(m, menu::Key::Down, d);
+    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x2 -> 0 (wrap through all three)");
   }
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
@@ -98,10 +98,10 @@ int main() {
     const bool fixed = d.action == menu::Action::FixBank && m.screen == menu::Screen::Closed;
     menu::Model r; r.screen = menu::Screen::Root; r.rootIndex = 0;
     const auto L = menu::lines(r);
-    check(buck && fixed && L.size() == 4 && L[0].selected && !L[1].selected,
-          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 4 body rows, row 0 selected");
+    check(buck && fixed && L.size() == 3 && L[0].selected && !L[1].selected,
+          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 3 body rows, row 0 selected");
   }
-  // Task 1b: Vehicles screen, Done screen, Remove vehicles, paging rows
+  // Task 1b: Vehicles screen, Done screen, paging rows
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root; m.rootIndex = 1;
     menu::press(m, menu::Key::Confirm, d);
@@ -128,10 +128,10 @@ int main() {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Done;
     menu::press(m, menu::Key::Up, d);
     const bool closed = m.screen == menu::Screen::Closed;
-    menu::Model r; menu::Decision rd; r.screen = menu::Screen::Root; r.rootIndex = 3;
+    menu::Model r; menu::Decision rd; r.screen = menu::Screen::Root; r.rootIndex = 2;
     menu::press(r, menu::Key::Confirm, rd);
-    check(closed && rd.action == menu::Action::RemoveVehicles && r.screen == menu::Screen::Root,
-          "Done+Up -> Closed; Root(3)+Confirm -> RemoveVehicles, stays Root");
+    check(closed && rd.action == menu::Action::None && r.screen == menu::Screen::BuckMe,
+          "Done+Up -> Closed; Root(2)+Confirm -> BuckMe, no action");
   }
   {
     menu::Model m; m.screen = menu::Screen::Items; m.catIndex = int(items::Category::Weapons); m.itemIndex = 0;
@@ -206,8 +206,8 @@ int main() {
     bool hints = false;
     for (const auto& r : L)
       hints = hints || r.text.find("Backspace") != std::string::npos || r.text.find("F8") != std::string::npos;
-    check(L.size() == 4 && L[0].text == "Items" && L[0].selected && L[3].text == "Remove spawned vehicles" && !hints,
-          "2.1: Root body = Items, Vehicles, BuckMe, Remove spawned vehicles; no hint text inside the rows");
+    check(L.size() == 3 && L[0].text == "Items" && L[0].selected && L[2].text == "BuckMe" && !hints,
+          "2.1: Root body = Items, Vehicles, BuckMe; no hint text inside the rows");
   }
   {   // (c)
     menu::Model m; m.screen = menu::Screen::Items; m.catIndex = 0;

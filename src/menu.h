@@ -6,7 +6,7 @@
 namespace menu {
   enum class Screen { Closed, Root, Categories, Items, Quantity, Vehicles, BuckMe, Done };
   enum class Key { None, Up, Down, Left, Right, Confirm, Back, Toggle };
-  enum class Action { None, GiveItem, SpawnVehicle, RemoveVehicles, FillBank, FixBank };
+  enum class Action { None, GiveItem, SpawnVehicle, FillBank, FixBank };
   // 2.1: printed in the header of every screen and by the installer.
   constexpr const char* kVersion = "2.1";
   constexpr const char* kAuthor = "Bijoy";
@@ -23,7 +23,7 @@ namespace menu {
   enum class Tone { Paper, Mist, Good, Bad };
   struct Model {
     Screen screen = Screen::Closed;
-    int rootIndex = 0;     // 0 Items, 1 Vehicles, 2 BuckMe, 3 Remove spawned vehicles
+    int rootIndex = 0;     // 0 Items, 1 Vehicles, 2 BuckMe
     int catIndex = 0;      // index into items::kCategories
     int itemIndex = 0;     // index inside the category (0..countInCategory-1)
     int qtyIndex = 0;      // 0..3 -> {1,5,10,25}

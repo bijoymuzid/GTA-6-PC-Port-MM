@@ -27,14 +27,13 @@ namespace menu {
       case Screen::Closed:
         break;
       case Screen::Root:
-        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 4);
-        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 4);
+        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 3);
+        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 3);
         else if (k == Key::Confirm) {
           switch (m.rootIndex) {
             case 0: m.catIndex = 0; m.screen = Screen::Categories; break;
             case 1: m.vehIndex = 0; m.screen = Screen::Vehicles; break;
             case 2: m.screen = Screen::BuckMe; break;
-            case 3: d.action = Action::RemoveVehicles; break;   // stays on Root
             default: break;
           }
         }
@@ -127,7 +126,6 @@ namespace menu {
         L.push_back({"Items", m.rootIndex == 0});
         L.push_back({"Vehicles", m.rootIndex == 1});
         L.push_back({"BuckMe", m.rootIndex == 2});
-        L.push_back({"Remove spawned vehicles", m.rootIndex == 3});
         break;
       case Screen::Categories:
         for (int c = 0; c < items::kCategoryCount; ++c)

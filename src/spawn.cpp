@@ -1,7 +1,7 @@
 // Drop100K 2.0 spawning layer - items and vehicles through the game's own natives (ViceHook).
 // Task 4a: bookkeeping for the item give (script program, task-type token, strong-handle lookup).
 //          Nothing in this part calls a native or writes memory; every raw read is inside __try/__except.
-// Task 4b: giveItem (pin, call, poll, unpin).   Task 5a: init (native check), vehicles, removeSpawned.
+// Task 4b: giveItem (pin, call, poll, unpin).   Task 5a: init (native check), vehicles.
 //
 // Functions that use __try hold no C++ object with a destructor (plain integers only); std::string results
 // are filled in after the guarded part.
@@ -460,8 +460,6 @@ bool init(char* why, int whyLen) {
       {0xA44F6468DBED263Full, "vehicles", &gVehNative},    // GET_ENTITY_FORWARD_VECTOR
       {0x91D0AAF83DCF226Aull, "vehicles", &gVehNative},    // GET_ENTITY_HEADING
       {0xD1F0E9882BD42914ull, "vehicles", &gVehNative},    // DOES_ENTITY_EXIST
-      {0x9C8175D8D69C4A3Eull, "vehicles", &gVehNative},    // GET_DRIVER_OF_VEHICLE
-      {0x73B58F071DF56F62ull, "vehicles", &gVehNative},    // DELETE_VEHICLE
       {0xFE1F80AD8D9CCCDAull, "vehicles", &gVehNative},    // SET_VEHICLE_ON_GROUND_PROPERLY
       {0xE5D157829F6B52FEull, "vehicles", &gVehNative},    // GET_VEHICLE_PED_IS_USING (auto-add)
   };
@@ -553,31 +551,5 @@ bool watchPlayerVehicle() {
   return true;
 }
 
-// Deletes only tracked vehicles whose driver seat is empty; the one the player sits in is kept.
-int removeSpawned(std::string& result) {
-  int removed = 0;
-  int kept = 0;
-  std::vector<Vehicle> still;
-  for (size_t i = 0; i < gSpawned.size(); ++i) {
-    const Vehicle v = gSpawned[i];
-    if (!ENTITY::DOES_ENTITY_EXIST(v)) continue;   // already gone: neither removed nor kept
-    const Entity driver = VEHICLE::GET_DRIVER_OF_VEHICLE(v);
-    if (driver.valid()) { ++kept; still.push_back(v); continue; }
-    char pre[160];
-    std::snprintf(pre, sizeof(pre), "Drop100K: removeSpawned vehicle %zu a=%016llX b=%016llX (delete disabled after crashes)", i,
-                  static_cast<unsigned long long>(v.a), static_cast<unsigned long long>(v.b));
-    pre[sizeof(pre) - 1] = '\0';
-    logLine(pre);
-    logLine("Drop100K: removeSpawned disabled after crash (Task 4d) - vehicles kept");
-    still.push_back(v); ++kept; continue;
-  }
-  gSpawned = still;   // kept (occupied) vehicles stay tracked; the old clear() dropped them forever
-  char line[128];
-  std::snprintf(line, sizeof(line), "Drop100K: removed %d spawned vehicle(s), kept %d", removed, kept);
-  line[sizeof(line) - 1] = '\0';
-  logLine(line);
-  result = std::to_string(removed);
-  return removed;
-}
 
 }  // namespace spawn
