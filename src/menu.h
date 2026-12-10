@@ -4,9 +4,11 @@
 #include <utility>
 #include <vector>
 namespace menu {
-  enum class Screen { Closed, Root, Categories, Items, Quantity, Vehicles, BuckMe, Done };
+  enum class Screen { Closed, Root, Categories, Items, Quantity, Vehicles, BuckMe, Extras, Done };
   enum class Key { None, Up, Down, Left, Right, Confirm, Back, Toggle };
-  enum class Action { None, GiveItem, SpawnVehicle, FillBank, FixBank };
+  enum class Action { None, GiveItem, SpawnVehicle, FillBank, FixBank, HealPlayer, GodModeToggle, ClearWanted,
+                      RepairVehicle, CleanVehicle, LockVehicle, BoostVehicle, SetDay, SetNight, ClearWeather,
+                      FreezeTimeToggle };
   // 2.1: printed in the header of every screen and by the installer.
   constexpr const char* kVersion = "2.1";
   constexpr const char* kAuthor = "Bijoy";
@@ -23,13 +25,18 @@ namespace menu {
   enum class Tone { Paper, Mist, Good, Bad };
   struct Model {
     Screen screen = Screen::Closed;
-    int rootIndex = 0;     // 0 Items, 1 Vehicles, 2 BuckMe
+    int rootIndex = 0;     // 0 Items, 1 Vehicles, 2 BuckMe, 3 Extras
     int catIndex = 0;      // index into items::kCategories
     int itemIndex = 0;     // index inside the category (0..countInCategory-1)
     int qtyIndex = 0;      // 0..3 -> {1,5,10,25}
     int vehIndex = 0;      // index inside the vehicle kind (0..countOfKind-1)
     int vehKind = 0;       // 0 = Car, 1 = Motorcycle
     int buckmeIndex = 0;   // 0 Fill, 1 Fix
+    int extrasIndex = 0;   // 0..10 (see lines() Extras rows)
+    bool godOn = false;
+    bool vehLocked = false;
+    bool boosted = false;
+    bool frozenTime = false;
     std::string doneText;
     Tone doneTone = Tone::Mist;   // 2.1: set by whoever ran the action (true -> Good, false -> Bad)
   };
@@ -37,7 +44,8 @@ namespace menu {
   constexpr int kRowsPerPage = 8;
   // 2.1: one body row of a screen. Title, author and hint lines are not rows (see title() / hint()).
   struct Row { std::string text; bool selected = false; Tone tone = Tone::Paper; };
-  struct Decision { Action action = Action::None; int itemIndex = -1; int quantity = 0; int vehicleIndex = -1; };
+  struct Decision { Action action = Action::None; int itemIndex = -1; int quantity = 0; int vehicleIndex = -1;
+                    bool flag = false; };   // toggle target for GodMode/Lock/Boost/FreezeTime
   // Applies one key press (the caller passes edges only). Fills d when an action is confirmed.
   void press(Model& m, Key k, Decision& d);
   // First row index of the page that holds `index` (pages of kRowsPerPage).

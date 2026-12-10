@@ -27,13 +27,14 @@ namespace menu {
       case Screen::Closed:
         break;
       case Screen::Root:
-        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 3);
-        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 3);
+        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 4);
+        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 4);
         else if (k == Key::Confirm) {
           switch (m.rootIndex) {
             case 0: m.catIndex = 0; m.screen = Screen::Categories; break;
             case 1: m.vehIndex = 0; m.screen = Screen::Vehicles; break;
             case 2: m.screen = Screen::BuckMe; break;
+            case 3: m.extrasIndex = 0; m.screen = Screen::Extras; break;
             default: break;
           }
         }
@@ -93,6 +94,28 @@ namespace menu {
           m.screen = Screen::Closed;
         } else if (k == Key::Back) m.screen = Screen::Root;
         break;
+      case Screen::Extras: {
+        constexpr int n = 11;
+        if (k == Key::Up) m.extrasIndex = stepWrap(m.extrasIndex, -1, n);
+        else if (k == Key::Down) m.extrasIndex = stepWrap(m.extrasIndex, +1, n);
+        else if (k == Key::Confirm) {
+          switch (m.extrasIndex) {
+            case 0: d.action = Action::HealPlayer; break;
+            case 1: m.godOn = !m.godOn; d.flag = m.godOn; d.action = Action::GodModeToggle; break;
+            case 2: d.action = Action::ClearWanted; break;
+            case 3: d.action = Action::RepairVehicle; break;
+            case 4: d.action = Action::CleanVehicle; break;
+            case 5: m.vehLocked = !m.vehLocked; d.flag = m.vehLocked; d.action = Action::LockVehicle; break;
+            case 6: m.boosted = !m.boosted; d.flag = m.boosted; d.action = Action::BoostVehicle; break;
+            case 7: d.action = Action::SetDay; break;
+            case 8: d.action = Action::SetNight; break;
+            case 9: d.action = Action::ClearWeather; break;
+            case 10: m.frozenTime = !m.frozenTime; d.flag = m.frozenTime; d.action = Action::FreezeTimeToggle; break;
+            default: break;
+          }
+        } else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      }
       case Screen::Done:
         m.screen = Screen::Closed;   // any key closes
         break;
@@ -111,6 +134,7 @@ namespace menu {
       case Screen::Quantity:   return "Left/Right amount  Enter give  Backspace back";
       case Screen::Vehicles:   return "Left/Right car or bike  Enter spawn  Backspace back";
       case Screen::BuckMe:     return "Enter choose  Backspace back";
+      case Screen::Extras:     return "Up/Down move   Enter choose   Backspace back";
       case Screen::Done:       return "any key to close";
       case Screen::Closed:
       default:                 return "";
@@ -126,6 +150,7 @@ namespace menu {
         L.push_back({"Items", m.rootIndex == 0});
         L.push_back({"Vehicles", m.rootIndex == 1});
         L.push_back({"BuckMe", m.rootIndex == 2});
+        L.push_back({"Extras", m.rootIndex == 3});
         break;
       case Screen::Categories:
         for (int c = 0; c < items::kCategoryCount; ++c)
@@ -163,6 +188,14 @@ namespace menu {
         L.push_back({"Fill to $14,900", m.buckmeIndex == 0});
         L.push_back({"Fix a frozen account", m.buckmeIndex == 1});
         break;
+      case Screen::Extras: {
+        const std::string labels[11] = {"Heal me",
+            std::string("God mode: ") + (m.godOn ? "on" : "off"), "Clear wanted level", "Repair my vehicle",
+            "Clean my vehicle", "Lock my vehicle", "Boost my vehicle", "Set noon", "Set midnight",
+            "Clear weather", std::string("Freeze time: ") + (m.frozenTime ? "on" : "off")};
+        for (int i = 0; i < 11; ++i) L.push_back({labels[i], m.extrasIndex == i});
+        break;
+      }
       case Screen::Done:
         L.push_back({m.doneText, false, m.doneTone});
         break;
