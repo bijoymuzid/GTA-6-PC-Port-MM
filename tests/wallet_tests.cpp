@@ -258,9 +258,9 @@ int main() {
     menu::press(m, menu::Key::Confirm, d);
     const bool opened = m.screen == menu::Screen::Extras && m.extrasIndex == 0;
     menu::press(m, menu::Key::Up, d);
-    const bool wrapped = m.extrasIndex == 10;
+    const bool wrapped = m.extrasIndex == 11;
     menu::press(m, menu::Key::Back, d);
-    check(opened && wrapped && m.screen == menu::Screen::Root, "Extras: Root[3] opens it, Up wraps 0->10, Back returns to Root");
+    check(opened && wrapped && m.screen == menu::Screen::Root, "Extras: Root[3] opens it, Up wraps 0->11, Back returns to Root");
   }
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Extras; m.extrasIndex = 1;
@@ -279,11 +279,11 @@ int main() {
   {
     menu::Model m; m.screen = menu::Screen::Extras;
     auto L = menu::lines(m);
-    const bool eleven = L.size() == 11 && L[1].text == "God mode: off" && L[10].text == "Freeze time: off";
+    const bool eleven = L.size() == 12 && L[1].text == "God mode: off" && L[10].text == "Freeze time: off" && L[11].text == "Set morning";
     m.godOn = true; m.frozenTime = true;
     L = menu::lines(m);
     const bool labels = L[1].text == "God mode: on" && L[10].text == "Freeze time: on" && L[3].text == "Repair my vehicle";
-    check(eleven && labels, "Extras body = 11 rows; God/Freeze row text follows toggle state");
+    check(eleven && labels, "Extras body = 12 rows; God/Freeze row text follows toggle state");
   }
   {
     menu::Model m; m.screen = menu::Screen::Extras;

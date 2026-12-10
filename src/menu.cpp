@@ -95,7 +95,7 @@ namespace menu {
         } else if (k == Key::Back) m.screen = Screen::Root;
         break;
       case Screen::Extras: {
-        constexpr int n = 11;
+        constexpr int n = 12;
         if (k == Key::Up) m.extrasIndex = stepWrap(m.extrasIndex, -1, n);
         else if (k == Key::Down) m.extrasIndex = stepWrap(m.extrasIndex, +1, n);
         else if (k == Key::Confirm) {
@@ -111,6 +111,7 @@ namespace menu {
             case 8: d.action = Action::SetNight; break;
             case 9: d.action = Action::ClearWeather; break;
             case 10: m.frozenTime = !m.frozenTime; d.flag = m.frozenTime; d.action = Action::FreezeTimeToggle; break;
+            case 11: d.action = Action::SetMorning; break;
             default: break;
           }
         } else if (k == Key::Back) m.screen = Screen::Root;
@@ -189,11 +190,11 @@ namespace menu {
         L.push_back({"Fix a frozen account", m.buckmeIndex == 1});
         break;
       case Screen::Extras: {
-        const std::string labels[11] = {"Heal me",
+        const std::string labels[12] = {"Heal me",
             std::string("God mode: ") + (m.godOn ? "on" : "off"), "Clear wanted level", "Repair my vehicle",
             "Clean my vehicle", "Lock my vehicle", "Boost my vehicle", "Set noon", "Set midnight",
-            "Clear weather", std::string("Freeze time: ") + (m.frozenTime ? "on" : "off")};
-        for (int i = 0; i < 11; ++i) L.push_back({labels[i], m.extrasIndex == i});
+            "Clear weather", std::string("Freeze time: ") + (m.frozenTime ? "on" : "off"), "Set morning"};
+        for (int i = 0; i < 12; ++i) L.push_back({labels[i], m.extrasIndex == i});
         break;
       }
       case Screen::Done:

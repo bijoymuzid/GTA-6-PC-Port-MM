@@ -8,7 +8,7 @@ namespace menu {
   enum class Key { None, Up, Down, Left, Right, Confirm, Back, Toggle };
   enum class Action { None, GiveItem, SpawnVehicle, FillBank, FixBank, HealPlayer, GodModeToggle, ClearWanted,
                       RepairVehicle, CleanVehicle, LockVehicle, BoostVehicle, SetDay, SetNight, ClearWeather,
-                      FreezeTimeToggle };
+                      FreezeTimeToggle, SetMorning };
   // 2.1: printed in the header of every screen and by the installer.
   constexpr const char* kVersion = "2.1";
   constexpr const char* kAuthor = "Bijoy";
@@ -32,7 +32,7 @@ namespace menu {
     int vehIndex = 0;      // index inside the vehicle kind (0..countOfKind-1)
     int vehKind = 0;       // 0 = Car, 1 = Motorcycle
     int buckmeIndex = 0;   // 0 Fill, 1 Fix
-    int extrasIndex = 0;   // 0..10 (see lines() Extras rows)
+    int extrasIndex = 0;   // 0..11 (see lines() Extras rows)
     bool godOn = false;
     bool vehLocked = false;
     bool boosted = false;

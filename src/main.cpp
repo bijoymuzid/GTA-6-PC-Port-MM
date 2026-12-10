@@ -82,6 +82,13 @@ void handleDecision(const menu::Decision& d) {
     case menu::Action::CleanVehicle: { std::string r; spawn::cleanVehicle(r); showNotification(r.c_str()); break; }
     case menu::Action::SetDay: { std::string r; spawn::setDay(r); showNotification(r.c_str()); break; }
     case menu::Action::SetNight: { std::string r; spawn::setNight(r); showNotification(r.c_str()); break; }
+    case menu::Action::SetMorning: { std::string r; spawn::setMorning(r); showNotification(r.c_str()); break; }
+    case menu::Action::GodModeToggle: { std::string r; spawn::setGodMode(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::ClearWanted: { std::string r; spawn::clearWanted(r); showNotification(r.c_str()); break; }
+    case menu::Action::LockVehicle: { std::string r; spawn::setVehicleLocked(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::BoostVehicle: { std::string r; spawn::setVehicleBoost(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::ClearWeather: { std::string r; spawn::clearWeather(r); showNotification(r.c_str()); break; }
+    case menu::Action::FreezeTimeToggle: { std::string r; spawn::setFrozenTime(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::FillBank: runWalletAction(wallet::Action::AddToBank); break;
     case menu::Action::FixBank: runWalletAction(wallet::Action::FixBank); break;
     case menu::Action::None:
