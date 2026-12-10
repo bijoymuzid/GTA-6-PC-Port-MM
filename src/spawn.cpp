@@ -32,6 +32,9 @@ constexpr uint64_t   kGiveReason    = 0xE4DF46D5ull << 32;    // reason cell of 
 // ---- State (file-static; the plugin is reloaded as a whole, so a hot reload starts clean) ----
 bool     gItemNative = false;      // set by init: every native the item give needs exists
 bool     gVehNative  = false;      // set by init: every native the vehicle feature needs exists
+bool     gPlayerNative = false;    // set by init: every native the heal feature needs exists
+bool     gVehicleFxNative = false; // set by init: every native the repair/clean features need exists
+bool     gClockNative = false;     // set by init: every native the time feature needs exists
 bool     gItemInitDone = false;    // init() ran (the native check needs the script fiber)
 bool     gItemOff    = false;      // item give disabled itself (fault); the rest of the menu keeps working
 uint64_t gLastAction = 0;          // GetTickCount64() of the last give/spawn (2-second cooldown)
@@ -449,6 +452,9 @@ bool init(char* why, int whyLen) {
   if (why != nullptr && whyLen > 0) why[0] = '\0';
   gItemNative = true;
   gVehNative = true;
+  gPlayerNative = true;
+  gVehicleFxNative = true;
+  gClockNative = true;
   struct Need { uint64_t id; const char* feature; bool* flag; };
   const Need needs[] = {
       {0x6471F11FF69D8A77ull, "items",    &gItemNative},   // PLAYER_PED_ID
@@ -462,6 +468,14 @@ bool init(char* why, int whyLen) {
       {0xD1F0E9882BD42914ull, "vehicles", &gVehNative},    // DOES_ENTITY_EXIST
       {0xFE1F80AD8D9CCCDAull, "vehicles", &gVehNative},    // SET_VEHICLE_ON_GROUND_PROPERLY
       {0xE5D157829F6B52FEull, "vehicles", &gVehNative},    // GET_VEHICLE_PED_IS_USING (auto-add)
+      {0x6471F11FF69D8A77ull, "player", &gPlayerNative},   // PLAYER_PED_ID
+      {0x158C3F087DC97878ull, "player", &gPlayerNative},   // GET_ENTITY_HEALTH
+      {0x92E8F3C3EA28A89Full, "player", &gPlayerNative},   // GET_ENTITY_MAX_HEALTH
+      {0x742054EA53D89812ull, "player", &gPlayerNative},   // SET_ENTITY_HEALTH
+      {0xE5D157829F6B52FEull, "vehiclefx", &gVehicleFxNative}, // GET_VEHICLE_PED_IS_USING
+      {0x562E51A9867EED7Dull, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_FIXED
+      {0x116EA2F58A73CB9Full, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_DIRT_LEVEL
+      {0x04D21127C5AD3A60ull, "clock", &gClockNative},     // SET_CLOCK_TIME
   };
   bool allOk = true;
   for (const Need& n : needs) {
@@ -551,5 +565,55 @@ bool watchPlayerVehicle() {
   return true;
 }
 
+// ---- Extras (Tier 1): heal, repair, clean, set time. Independent of wallet signatures (Decision 21). ----
+bool healPlayer(std::string& result) {
+  if (!gPlayerNative) { result = "heal off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "heal off: player not found"; return false; }
+  const int before = ENTITY::GET_ENTITY_HEALTH(ped);
+  const int mx = ENTITY::GET_ENTITY_MAX_HEALTH(ped, FALSE);
+  ENTITY::SET_ENTITY_HEALTH(ped, mx, ped, FALSE, FALSE);
+  const int after = ENTITY::GET_ENTITY_HEALTH(ped);
+  char line[128];
+  std::snprintf(line, sizeof(line), "Drop100K: heal %d -> %d (max %d)", before, after, mx);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = "healed";
+  return true;
+}
+
+bool repairVehicle(std::string& result) {
+  if (!gVehicleFxNative) { result = "repair off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "repair off: not in a vehicle"; return false; }
+  VEHICLE::SET_VEHICLE_FIXED(veh);
+  logLine("Drop100K: vehicle repaired");
+  result = "vehicle repaired";
+  return true;
+}
+
+bool cleanVehicle(std::string& result) {
+  if (!gVehicleFxNative) { result = "clean off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "clean off: not in a vehicle"; return false; }
+  VEHICLE::SET_VEHICLE_DIRT_LEVEL(veh, 0.0f);
+  logLine("Drop100K: vehicle cleaned");
+  result = "vehicle cleaned";
+  return true;
+}
+
+static bool setTimeOfDay(int hour, std::string& result) {
+  if (!gClockNative) { result = "time off: a native is missing"; return false; }
+  CLOCK::SET_CLOCK_TIME(hour, 0, 0, FALSE);
+  char line[96];
+  std::snprintf(line, sizeof(line), "Drop100K: time set to %02d:00", hour);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = (hour == 12) ? "time set to noon" : "time set to midnight";
+  return true;
+}
+
+bool setDay(std::string& result) { return setTimeOfDay(12, result); }
+bool setNight(std::string& result) { return setTimeOfDay(23, result); }
 
 }  // namespace spawn
