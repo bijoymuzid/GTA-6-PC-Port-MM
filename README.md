@@ -2,7 +2,7 @@
 
 made by **Bijoy**
 
-### **2.1:** press **F8** → a menu with **Items**, **Vehicles** (spawn any car or bike, auto-added when you sit in it), **BuckMe** and **Remove spawned vehicles**. **F7** → unfreezes an over-limit account. No game files touched.
+### **2.1:** press **F8** → a menu with **Items**, **Vehicles** (spawn any car or bike, auto-added when you sit in it), **BuckMe** and **Extras** (heal, repair/clean your car, set morning/noon/midnight, god mode, clear wanted, and more). **F7** → unfreezes an over-limit account. No game files touched.
 
 > **Items are not given yet** (cause found, fix pending — see [Drop100K 2.0 — development status](#-drop100k-20--development-status-2026-12-09)). Vehicles and money work in game.
 
@@ -26,22 +26,25 @@ made by **Bijoy**
 [![Script hook](https://img.shields.io/badge/Script%20hook-ViceHook_0.3.2-green)](#-exactly-what-you-need)
 [![Mod](https://img.shields.io/badge/Mod-Drop100K_2.1-purple)](#-drop100k-21--development-status-2026-12-09)
 [![Build](https://img.shields.io/badge/Build-MSVC_19.44_x64%20%7C%20CMake%203.31-9cf)](#-for-developers)
-[![Status](https://img.shields.io/badge/In--game%20test-PENDING%20%28Task%206b%29-yellow)](#%EF%B8%8F-test-status---read-this)
+[![Status](https://img.shields.io/badge/In--game%20test-Tier1%20Extras%20PASS-green)](#-drop100k-21--development-status-2026-12-10)
 
 ```
    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
-   █  IN STORY MODE, PRESS  F8 = MENU (ITEMS, CARS, BUCKME)  █
+   █  IN STORY MODE, PRESS  F8 = MENU (ITEMS, CARS, BUCKME, EXTRAS)  █
    █                  F7 = FIX A FROZEN ACCOUNT
    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ```
 
 ---
 
-## 🆕 Drop100K 2.1 — development status (2026-12-09)
+## 🆕 Drop100K 2.1 — development status (2026-12-10)
 
-> 2.0 is **in development**. The menu and the vehicles work in game; the **item give is not working yet** (cause
-> found, fix pending — see below). The money features (BuckMe, F7) are unchanged from 1.1. Everything on this
-> page below this section still describes **1.1**.
+> **In development.** The redesigned menu, vehicles, money and the Extras heal/repair/clean/time rows work
+> in game (log-verified, see the table). The **item give is not working yet** (cause found, fix pending —
+> see below). Extras Tier-2 rows (god mode, wanted, weather, freeze, lock, boost, Set morning) are built
+> but their in-game effect is not yet judged. The old **Remove spawned vehicles** option was deleted
+> entirely (both game delete commands faulted/crashed the game — see [STATUS-2026-12-10](docs/STATUS-2026-12-10.md)).
+> Everything on this page below this section still describes **1.1**.
 
 ### What 2.0 adds
 
@@ -52,8 +55,10 @@ made by **Bijoy**
 | **Vehicles** screen: 10 shipped cars/bikes (6 cars, 4 motorcycles) with real 64-bit model keys | ✅ works | `spawn Blista (1985) -> spawned 1`, `spawn Buffalo -> spawned 2` |
 | **Auto-add**: sit in any vehicle and it joins the list once, named from a 327-row model table | ✅ works | `vehicle added: zorrusso 0xE2DB…`, `raiden`, `ganado`, `animus`, … |
 | **Persistence**: added vehicles are saved to `mods\Drop100K.vehicles` (one key per line) and reloaded on start / hot reload | ✅ built, installed | `vehicles loaded: N saved row(s)` after Insert |
-| **Spawn** 6 m in front of the player, at most 10 alive, 11th refused (`10 spawned - remove some first`) | ✅ works | `spawn raiden -> spawned 3` |
-| **Remove spawned vehicles**: deletes the empty ones, keeps the one you sit in | ✅ built | `removed N spawned vehicle(s), kept K` |
+| **Spawn** 6 m in front of the player, at most 10 alive per session, 11th refused (`10 spawned - remove some first`) — restart the game to clear them (Remove option deleted, see below) | ✅ works | `spawn raiden -> spawned 3` |
+| **Remove spawned vehicles** | ⛔ **removed 2026-12-10** — both delete natives faulted in-game (`native …: faulted (0xC0000005)`), so the option was deleted entirely; no delete call remains | crash logs x3, see docs/STATUS-2026-12-10.md |
+| **Extras (Tier 1)**: Heal me, Repair my vehicle, Clean my vehicle, Set noon/midnight | ✅ works | `heal 75 -> 130 (max 130)`, `vehicle repaired`, `vehicle cleaned`, `time set to 23:00` / `12:00` |
+| **Extras (Tier 2, experimental)**: God mode on/off, Clear wanted, Clear weather, Freeze time, Lock/Boost vehicle, Set morning | 🔧 built, effect judging pending | notifications + log lines; judge by in-game observation before trusting |
 | **BuckMe** menu entries: `Fill to $14,900`, `Fix a frozen account` (same logic as F8/F7 in 1.1) | ✅ built | `+$N BuckMe` |
 | **Designed menu ("Vice paper")**: navy panel, sunrise bar, Bijoy header on every screen, OK / FAIL / WAIT status on the result screen | ✅ built | screenshots in docs\screens\ |
 | **Installer EXE** (dist\Drop100K-Setup.exe): finds larp by itself, refuses while the game runs, uninstaller in Settings > Apps | ✅ built | Windows Settings > Apps > Drop100K |
