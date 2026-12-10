@@ -10,9 +10,6 @@ namespace menu {
   // 2.1: printed in the header of every screen and by the installer.
   constexpr const char* kVersion = "2.1";
   constexpr const char* kAuthor = "Bijoy";
-  // 2.1: average glyph width of the overlay font as a fraction of its height; the only number that may be
-  // corrected after the in-game check (PLAN.md Task 5).
-  constexpr float kGlyphW = 0.56f;
   // 2.1 palette, 0xRRGGBBAA (see PLAN.md Decision 3).
   constexpr uint32_t kInk = 0x0B1020C8u;       // panel ground
   constexpr uint32_t kInkDeep = 0x070B16E6u;   // header and footer bands

@@ -100,9 +100,8 @@ void drawMenu(const menu::Model& m) {
   constexpr float panelX = 0.285f, panelW = 0.43f, pad = 0.018f;
   constexpr float barH = 0.008f, headH = 0.085f, rowH = 0.036f, hintH = 0.032f;
   constexpr float titleSize = 0.030f, authSize = 0.015f, rowSize = 0.020f, hintSize = 0.0145f, doneSize = 0.028f;
-  constexpr float aspect = 16.f / 9.f;
   const float panelY = (m.screen == menu::Screen::Done) ? 0.34f : 0.16f;
-  const float panelH = barH + headH + rowH * static_cast<float>(L.size()) + hintH;
+  const float panelH = barH + headH + rowH * static_cast<float>(L.size() + (m.screen == menu::Screen::Done ? 1 : 0)) + hintH;
 
   drawRect(panelX, panelY, panelW, panelH, menu::kInk);
   drawRect(panelX, panelY + barH, panelW, headH, menu::kInkDeep);
@@ -123,8 +122,7 @@ void drawMenu(const menu::Model& m) {
       const uint32_t color = (row.tone == menu::Tone::Good) ? menu::kGood
                              : (row.tone == menu::Tone::Bad) ? menu::kBad : menu::kMist;
       drawText(word, panelX + pad, y, doneSize, color, 0);
-      const float wordW = static_cast<float>(std::strlen(word) + 2) * menu::kGlyphW * doneSize * aspect;
-      drawText(row.text.c_str(), panelX + pad + wordW, y, doneSize, menu::kPaper, 0);
+      drawText(row.text.c_str(), panelX + pad, y + rowH, rowSize, menu::kPaper, 0);
     } else if (row.tone == menu::Tone::Mist) {
       drawText(row.text.c_str(), panelX + pad, y + 0.008f, authSize, menu::kMist, 0);
     } else {
