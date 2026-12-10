@@ -58,8 +58,8 @@ int main() {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
     menu::press(m, menu::Key::Down, d);
     const bool one = m.rootIndex == 1;
-    for (int i = 0; i < 2; ++i) menu::press(m, menu::Key::Down, d);
-    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x2 -> 0 (wrap through all three)");
+    for (int i = 0; i < 3; ++i) menu::press(m, menu::Key::Down, d);
+    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x3 -> 0 (wrap through all four)");
   }
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
@@ -98,8 +98,8 @@ int main() {
     const bool fixed = d.action == menu::Action::FixBank && m.screen == menu::Screen::Closed;
     menu::Model r; r.screen = menu::Screen::Root; r.rootIndex = 0;
     const auto L = menu::lines(r);
-    check(buck && fixed && L.size() == 3 && L[0].selected && !L[1].selected,
-          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 3 body rows, row 0 selected");
+    check(buck && fixed && L.size() == 4 && L[0].selected && !L[1].selected,
+          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 4 body rows, row 0 selected");
   }
   // Task 1b: Vehicles screen, Done screen, paging rows
   {
@@ -206,8 +206,8 @@ int main() {
     bool hints = false;
     for (const auto& r : L)
       hints = hints || r.text.find("Backspace") != std::string::npos || r.text.find("F8") != std::string::npos;
-    check(L.size() == 3 && L[0].text == "Items" && L[0].selected && L[2].text == "BuckMe" && !hints,
-          "2.1: Root body = Items, Vehicles, BuckMe; no hint text inside the rows");
+    check(L.size() == 4 && L[0].text == "Items" && L[0].selected && L[2].text == "BuckMe" && L[3].text == "Extras" && !hints,
+          "2.1: Root body = Items, Vehicles, BuckMe, Extras; no hint text inside the rows");
   }
   {   // (c)
     menu::Model m; m.screen = menu::Screen::Items; m.catIndex = 0;
@@ -252,6 +252,44 @@ int main() {
     m.screen = menu::Screen::Items;
     const bool items = menu::hint(m).find("Left/Right page") != std::string::npos;
     check(closed && done && root && items, "2.1: hint per screen (empty closed, 'any key to close' on Done, keys elsewhere)");
+  }
+  {   // Extras screen (Tasks 6b/6c)
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root; m.rootIndex = 3;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool opened = m.screen == menu::Screen::Extras && m.extrasIndex == 0;
+    menu::press(m, menu::Key::Up, d);
+    const bool wrapped = m.extrasIndex == 10;
+    menu::press(m, menu::Key::Back, d);
+    check(opened && wrapped && m.screen == menu::Screen::Root, "Extras: Root[3] opens it, Up wraps 0->10, Back returns to Root");
+  }
+  {
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Extras; m.extrasIndex = 1;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool on = d.action == menu::Action::GodModeToggle && d.flag && m.godOn;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool off = d.action == menu::Action::GodModeToggle && !d.flag && !m.godOn;
+    m.extrasIndex = 5; menu::press(m, menu::Key::Confirm, d);
+    const bool lock = d.action == menu::Action::LockVehicle && d.flag && m.vehLocked;
+    m.extrasIndex = 6; menu::press(m, menu::Key::Confirm, d);
+    const bool boost = d.action == menu::Action::BoostVehicle && d.flag && m.boosted;
+    m.extrasIndex = 10; menu::press(m, menu::Key::Confirm, d);
+    const bool freeze = d.action == menu::Action::FreezeTimeToggle && d.flag && m.frozenTime;
+    check(on && off && lock && boost && freeze, "Extras toggles: God/Lock/Boost/Freeze flip state and set Decision.flag");
+  }
+  {
+    menu::Model m; m.screen = menu::Screen::Extras;
+    auto L = menu::lines(m);
+    const bool eleven = L.size() == 11 && L[1].text == "God mode: off" && L[10].text == "Freeze time: off";
+    m.godOn = true; m.frozenTime = true;
+    L = menu::lines(m);
+    const bool labels = L[1].text == "God mode: on" && L[10].text == "Freeze time: on" && L[3].text == "Repair my vehicle";
+    check(eleven && labels, "Extras body = 11 rows; God/Freeze row text follows toggle state");
+  }
+  {
+    menu::Model m; m.screen = menu::Screen::Extras;
+    const bool hint = menu::hint(m) == "Up/Down move   Enter choose   Backspace back";
+    menu::Decision d2; menu::press(m, menu::Key::Down, d2);
+    check(hint && m.extrasIndex == 1, "Extras hint names move/choose/back; Down moves selection");
   }
   return fails;
 }
