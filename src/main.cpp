@@ -77,6 +77,11 @@ void handleDecision(const menu::Decision& d) {
                             ? menu::Tone::Good
                             : (gModel.doneText == "wait..." ? menu::Tone::Mist : menu::Tone::Bad);
       break;
+    case menu::Action::HealPlayer: { std::string r; spawn::healPlayer(r); showNotification(r.c_str()); break; }
+    case menu::Action::RepairVehicle: { std::string r; spawn::repairVehicle(r); showNotification(r.c_str()); break; }
+    case menu::Action::CleanVehicle: { std::string r; spawn::cleanVehicle(r); showNotification(r.c_str()); break; }
+    case menu::Action::SetDay: { std::string r; spawn::setDay(r); showNotification(r.c_str()); break; }
+    case menu::Action::SetNight: { std::string r; spawn::setNight(r); showNotification(r.c_str()); break; }
     case menu::Action::FillBank: runWalletAction(wallet::Action::AddToBank); break;
     case menu::Action::FixBank: runWalletAction(wallet::Action::FixBank); break;
     case menu::Action::None:
