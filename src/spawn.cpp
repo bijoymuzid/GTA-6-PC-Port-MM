@@ -557,18 +557,21 @@ bool watchPlayerVehicle() {
 int removeSpawned(std::string& result) {
   int removed = 0;
   int kept = 0;
+  std::vector<Vehicle> still;
   for (size_t i = 0; i < gSpawned.size(); ++i) {
     const Vehicle v = gSpawned[i];
     if (!ENTITY::DOES_ENTITY_EXIST(v)) continue;   // already gone: neither removed nor kept
     const Entity driver = VEHICLE::GET_DRIVER_OF_VEHICLE(v);
-    if (driver.valid()) { ++kept; continue; }
-    // DELETE_VEHICLE: its generated wrapper is typed (Any) - one cell - while every corroborated
-    // vehicle native (GET_DRIVER_OF_VEHICLE, EXPLODE_VEHICLE) takes the 16-byte Entity (two cells).
-    // The Entity is pushed as two cells here, which is the SDK's documented way to pass an entity.
-    vh::invoke<void>(0x73B58F071DF56F62ull, v);
+    if (driver.valid()) { ++kept; still.push_back(v); continue; }
+    char pre[160];
+    std::snprintf(pre, sizeof(pre), "Drop100K: deleting spawned vehicle %zu a=%016llX b=%016llX", i,
+                  static_cast<unsigned long long>(v.a), static_cast<unsigned long long>(v.b));
+    pre[sizeof(pre) - 1] = '\0';
+    logLine(pre);
+    VEHICLE::DELETE_VEHICLE(v.a);   // generated wrapper: Any = one cell (natives.h DELETE_VEHICLE)
     ++removed;
   }
-  gSpawned.clear();
+  gSpawned = still;   // kept (occupied) vehicles stay tracked; the old clear() dropped them forever
   char line[128];
   std::snprintf(line, sizeof(line), "Drop100K: removed %d spawned vehicle(s), kept %d", removed, kept);
   line[sizeof(line) - 1] = '\0';
