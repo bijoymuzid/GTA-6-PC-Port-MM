@@ -564,12 +564,12 @@ int removeSpawned(std::string& result) {
     const Entity driver = VEHICLE::GET_DRIVER_OF_VEHICLE(v);
     if (driver.valid()) { ++kept; still.push_back(v); continue; }
     char pre[160];
-    std::snprintf(pre, sizeof(pre), "Drop100K: deleting spawned vehicle %zu a=%016llX b=%016llX", i,
+    std::snprintf(pre, sizeof(pre), "Drop100K: removeSpawned vehicle %zu a=%016llX b=%016llX (delete disabled after crashes)", i,
                   static_cast<unsigned long long>(v.a), static_cast<unsigned long long>(v.b));
     pre[sizeof(pre) - 1] = '\0';
     logLine(pre);
-    ENTITY::DELETE_ENTITY(v.a);   // Attempt 2 (Task 4d): generated wrapper, Any = one cell; DELETE_VEHICLE faulted in-game on both two-cell and one-cell forms
-    ++removed;
+    logLine("Drop100K: removeSpawned disabled after crash (Task 4d) - vehicles kept");
+    still.push_back(v); ++kept; continue;
   }
   gSpawned = still;   // kept (occupied) vehicles stay tracked; the old clear() dropped them forever
   char line[128];
