@@ -29,8 +29,9 @@ namespace spawn {
   bool fixTyres(std::string& result);                                  // fix all burst tyres on the current vehicle (read back)
   bool setVehicleDoors(bool open, std::string& result);                // open/shut every door of the current vehicle
   bool setVehicleEngine(bool on, std::string& result);
+  bool setUnlimitedStamina(bool on, std::string& result);              // depletion x0 + recharge x10 (read back); off restores x1/x1
   // Re-applies active toggle natives for this frame (the game's scripts reset some each tick).
-  void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, bool vehGod);
+  void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, bool vehGod, bool unlimitedStamina);
   bool clearWeather(std::string& result);                              // true = weather cleared
   bool setFrozenTime(bool on, std::string& result);                    // true = clock pause flag applied
   bool setVehicleLocked(bool on, std::string& result);                 // true = door-lock state applied (current vehicle)

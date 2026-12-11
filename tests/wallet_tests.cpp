@@ -293,9 +293,9 @@ int main() {
     menu::press(m, menu::Key::Confirm, d);
     const bool opened = m.screen == menu::Screen::Extras && m.extrasIndex == 0;
     menu::press(m, menu::Key::Up, d);
-    const bool wrapped = m.extrasIndex == 11;
+    const bool wrapped = m.extrasIndex == 12;
     menu::press(m, menu::Key::Back, d);
-    check(opened && wrapped && m.screen == menu::Screen::Root, "Extras: Root[3] opens it, Up wraps 0->11, Back returns to Root");
+    check(opened && wrapped && m.screen == menu::Screen::Root, "Extras: Root[3] opens it, Up wraps 0->12, Back returns to Root");
   }
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Extras; m.extrasIndex = 1;
@@ -309,16 +309,20 @@ int main() {
     const bool boost = d.action == menu::Action::BoostVehicle && d.flag && m.boosted;
     m.extrasIndex = 10; menu::press(m, menu::Key::Confirm, d);
     const bool freeze = d.action == menu::Action::FreezeTimeToggle && d.flag && m.frozenTime;
-    check(on && off && lock && boost && freeze, "Extras toggles: God/Lock/Boost/Freeze flip state and set Decision.flag");
+    m.extrasIndex = 12; menu::press(m, menu::Key::Confirm, d);
+    const bool stamina = d.action == menu::Action::UnlimitedStaminaToggle && d.flag && m.staminaOn;
+    check(on && off && lock && boost && freeze && stamina, "Extras toggles: God/Lock/Boost/Freeze/Stamina flip state and set Decision.flag");
   }
   {
     menu::Model m; m.screen = menu::Screen::Extras;
     auto L = menu::lines(m);
-    const bool eleven = L.size() == 12 && L[1].text == "God mode: off" && L[10].text == "Freeze time: off" && L[11].text == "Set morning";
-    m.godOn = true; m.frozenTime = true;
+    const bool eleven = L.size() == 13 && L[1].text == "God mode: off" && L[10].text == "Freeze time: off" && L[11].text == "Set morning"
+                        && L[12].text == "Unlimited stamina: off";
+    m.godOn = true; m.frozenTime = true; m.staminaOn = true;
     L = menu::lines(m);
-    const bool labels = L[1].text == "God mode: on" && L[10].text == "Freeze time: on" && L[3].text == "Repair my vehicle";
-    check(eleven && labels, "Extras body = 12 rows; God/Freeze row text follows toggle state");
+    const bool labels = L[1].text == "God mode: on" && L[10].text == "Freeze time: on" && L[3].text == "Repair my vehicle"
+                        && L[12].text == "Unlimited stamina: on";
+    check(eleven && labels, "Extras body = 13 rows; God/Freeze/Stamina row text follows toggle state");
   }
   {
     menu::Model m; m.screen = menu::Screen::Extras;

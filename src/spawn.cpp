@@ -39,6 +39,7 @@ bool     gWeatherNative = false;   // set by init: every native the weather feat
 bool     gWantedNative = false;    // wanted pack (clear/set/never): every native exists
 bool     gWeaponNative = false;    // weapons pack (infinite ammo/explosive/one-shot): every native exists
 bool     gVehToolsNative = false;  // vehicle tools pack: every native exists
+bool     gStaminaNative = false;   // unlimited stamina: every native exists
 bool     gItemInitDone = false;    // init() ran (the native check needs the script fiber)
 bool     gItemOff    = false;      // item give disabled itself (fault); the rest of the menu keeps working
 uint64_t gLastAction = 0;          // GetTickCount64() of the last give/spawn (2-second cooldown)
@@ -463,6 +464,7 @@ bool init(char* why, int whyLen) {
   gWantedNative = true;
   gWeaponNative = true;
   gVehToolsNative = true;
+  gStaminaNative = true;
   struct Need { uint64_t id; const char* feature; bool* flag; };
   const Need needs[] = {
       {0x6471F11FF69D8A77ull, "items",    &gItemNative},   // PLAYER_PED_ID
@@ -507,6 +509,13 @@ bool init(char* why, int whyLen) {
       {0x91D0AAF83DCF226Aull, "vehtools", &gVehToolsNative},  // GET_ENTITY_HEADING
       {0xC3856EF8851E6EEBull, "vehtools", &gVehToolsNative},  // IS_VEHICLE_DOOR_FULLY_OPEN
       {0x3BD903475A3C78C9ull, "vehtools", &gVehToolsNative},  // SET_ENTITY_INVINCIBLE (vehicle god)
+      {0x76C5574A88A5E358ull, "stamina", &gStaminaNative},   // _GET_PED_STAMINA
+      {0x49EC11AA34BD501Dull, "stamina", &gStaminaNative},   // _GET_PED_MAX_STAMINA
+      {0xA65F76A47DA0922Aull, "stamina", &gStaminaNative},   // _GET_STAMINA_DEPLETION_MULTIPLIER
+      {0x09CB540F1897814Dull, "stamina", &gStaminaNative},   // _GET_STAMINA_RECHARGE_MULTIPLIER
+      {0x7A276DB410A5C2DDull, "stamina", &gStaminaNative},   // _SET_STAMINA_DEPLETION_MULTIPLIER
+      {0xC5754B5BCBA36066ull, "stamina", &gStaminaNative},   // _SET_STAMINA_RECHARGE_MULTIPLIER
+      {0x76405DE098A97F2Full, "stamina", &gStaminaNative},   // _RESTORE_PED_STAMINA
       {0xECE1B51627A201A3ull, "weatherfx", &gWeatherNative}, // CLEAR_WEATHER_TYPE_PERSIST
       {0x6D40C881B2E5A6F3ull, "clock", &gClockNative},     // PAUSE_CLOCK
       {0xF8A2AA2669087595ull, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_DOORS_LOCKED
@@ -829,9 +838,36 @@ bool setVehicleEngine(bool on, std::string& result) {
   return true;
 }
 
+// Unlimited stamina (forms proven live 2026-12-11: depletion 1->0, recharge 1->10, restored 1/1).
+bool setUnlimitedStamina(bool on, std::string& result) {
+  if (!gStaminaNative) { result = "stamina off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "stamina off: player not found"; return false; }
+  const float before = PED::_GET_PED_STAMINA(ped);
+  if (on) {
+    PED::_SET_STAMINA_DEPLETION_MULTIPLIER(ped, 0.0f);
+    PED::_SET_STAMINA_RECHARGE_MULTIPLIER(ped, 10.0f);
+    PED::_RESTORE_PED_STAMINA(ped, PED::_GET_PED_MAX_STAMINA(ped));
+  } else {
+    PED::_SET_STAMINA_DEPLETION_MULTIPLIER(ped, 1.0f);
+    PED::_SET_STAMINA_RECHARGE_MULTIPLIER(ped, 1.0f);
+  }
+  const float after = PED::_GET_PED_STAMINA(ped);
+  const float depl = PED::_GET_STAMINA_DEPLETION_MULTIPLIER(ped);
+  const float rech = PED::_GET_STAMINA_RECHARGE_MULTIPLIER(ped);
+  char line[128];
+  std::snprintf(line, sizeof(line), "Drop100K: stamina %s (%.1f -> %.1f, depletion x%.0f recharge x%.0f)",
+                on ? "on" : "off", static_cast<double>(before), static_cast<double>(after),
+                static_cast<double>(depl), static_cast<double>(rech));
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = on ? "unlimited stamina on" : "unlimited stamina off";
+  return true;
+}
+
 // Per-frame re-apply for toggles the game's scripts reset (explosive ammo is this-frame by design).
-void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, bool vehGod) {
-  if (!neverWanted && !infAmmo && !explosive && !oneShot && !vehGod) return;
+void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, bool vehGod, bool unlimitedStamina) {
+  if (!neverWanted && !infAmmo && !explosive && !oneShot && !vehGod && !unlimitedStamina) return;
   const Entity ped = PLAYER::PLAYER_PED_ID();
   if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) return;
   if (neverWanted && gWantedNative) {
@@ -841,6 +877,10 @@ void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, 
   if (infAmmo && gWeaponNative) WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, TRUE);
   if (explosive && gWeaponNative) vh::invoke<void>(0xB97496400434A90Cull, ped, TRUE);
   if (oneShot && gWeaponNative) PED::_SET_PED_HEADSHOT_DAMAGE_MULTIPLIER(ped, 100000.0f);
+  if (unlimitedStamina && gStaminaNative) {
+    PED::_SET_STAMINA_DEPLETION_MULTIPLIER(ped, 0.0f);
+    PED::_SET_STAMINA_RECHARGE_MULTIPLIER(ped, 10.0f);
+  }
   if (vehGod && gVehToolsNative) {
     const Entity veh = PED::GET_VEHICLE_PED_IS_USING(ped, FALSE);
     if (veh.valid() && ENTITY::DOES_ENTITY_EXIST(veh)) ENTITY::SET_ENTITY_INVINCIBLE(veh, TRUE);

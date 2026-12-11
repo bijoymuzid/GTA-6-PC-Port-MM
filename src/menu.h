@@ -10,7 +10,7 @@ namespace menu {
                       RepairVehicle, CleanVehicle, LockVehicle, BoostVehicle, SetDay, SetNight, ClearWeather,
                       FreezeTimeToggle, SetMorning, AddCustomBank, NeverWantedToggle, SetWantedLevel,
                       InfiniteAmmoToggle, ExplosiveAmmoToggle, OneShotToggle, VehicleGodToggle, SetEnginePower,
-                      FlipVehicle, FixTyres, DoorsToggle, EngineToggle };
+                      FlipVehicle, FixTyres, DoorsToggle, EngineToggle, UnlimitedStaminaToggle };
   // 2.1: printed in the header of every screen and by the installer.
   constexpr const char* kVersion = "2.1";
   constexpr const char* kAuthor = "Bijoy";
@@ -35,7 +35,7 @@ namespace menu {
     int vehKind = 0;       // 0 = Car, 1 = Motorcycle
     int buckmeIndex = 0;   // 0 Fill Silver, 1 Fill Standard, 2 Add custom amount, 3 Fix
     int buckmeAmtIndex = 0;  // index into kBuckMeAmounts on the BuckMeAmount screen
-    int extrasIndex = 0;   // 0..11 (see lines() Extras rows)
+    int extrasIndex = 0;   // 0..12 (see lines() Extras rows)
     int wantedIndex = 0;   // 0 Clear, 1 Never wanted, 2 Set wanted level...
     int wantedLevelIndex = 2;  // 0..6 stars on the WantedLevel screen
     int weaponsIndex = 0;  // 0..2 (see lines() Weapons rows)
@@ -48,6 +48,7 @@ namespace menu {
     bool vehGodOn = false;
     bool doorsOpenOn = false;
     bool engineOn = false;
+    bool staminaOn = false;
     bool godOn = false;
     bool vehLocked = false;
     bool boosted = false;

@@ -103,6 +103,7 @@ void handleDecision(const menu::Decision& d) {
     case menu::Action::BoostVehicle: { std::string r; spawn::setVehicleBoost(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::ClearWeather: { std::string r; spawn::clearWeather(r); showNotification(r.c_str()); break; }
     case menu::Action::FreezeTimeToggle: { std::string r; spawn::setFrozenTime(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::UnlimitedStaminaToggle: { std::string r; spawn::setUnlimitedStamina(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::FillBank: runWalletAction(wallet::Action::AddToBank, d.bankTarget); break;
     case menu::Action::AddCustomBank: runWalletAction(wallet::Action::AddToBank, d.bankTarget, d.bankAmount); break;
     case menu::Action::FixBank: runWalletAction(wallet::Action::FixBank); break;
@@ -181,7 +182,7 @@ void scriptMain() {
     // The vehicle the player sits in joins the Vehicles list once (Task 8b); only while the menu is closed.
     if (gModel.screen == menu::Screen::Closed) spawn::watchPlayerVehicle();
     // Re-apply active pack toggles the game's scripts tend to reset (never wanted, ammo, vehicle god).
-    spawn::applyToggles(gModel.neverWantedOn, gModel.infAmmoOn, gModel.explosiveOn, gModel.oneShotOn, gModel.vehGodOn);
+    spawn::applyToggles(gModel.neverWantedOn, gModel.infAmmoOn, gModel.explosiveOn, gModel.oneShotOn, gModel.vehGodOn, gModel.staminaOn);
     // While the menu is open the game does not get the keys, and the menu is drawn (after the decision
     // ran, so the Done screen shows the final text on the same frame).
     if (gModel.screen != menu::Screen::Closed) {

@@ -123,7 +123,7 @@ namespace menu {
         break;
       }
       case Screen::Extras: {
-        constexpr int n = 12;
+        constexpr int n = 13;
         if (k == Key::Up) m.extrasIndex = stepWrap(m.extrasIndex, -1, n);
         else if (k == Key::Down) m.extrasIndex = stepWrap(m.extrasIndex, +1, n);
         else if (k == Key::Confirm) {
@@ -140,6 +140,7 @@ namespace menu {
             case 9: d.action = Action::ClearWeather; break;
             case 10: m.frozenTime = !m.frozenTime; d.flag = m.frozenTime; d.action = Action::FreezeTimeToggle; break;
             case 11: d.action = Action::SetMorning; break;
+            case 12: m.staminaOn = !m.staminaOn; d.flag = m.staminaOn; d.action = Action::UnlimitedStaminaToggle; break;
             default: break;
           }
         } else if (k == Key::Back) m.screen = Screen::Root;
@@ -281,11 +282,12 @@ namespace menu {
         L.push_back({"Amount: " + moneyText(kBuckMeAmounts[m.buckmeAmtIndex]), true});
         break;
       case Screen::Extras: {
-        const std::string labels[12] = {"Heal me",
+        const std::string labels[13] = {"Heal me",
             std::string("God mode: ") + (m.godOn ? "on" : "off"), "Clear wanted level", "Repair my vehicle",
             "Clean my vehicle", "Lock my vehicle", "Boost my vehicle", "Set noon", "Set midnight",
-            "Clear weather", std::string("Freeze time: ") + (m.frozenTime ? "on" : "off"), "Set morning"};
-        for (int i = 0; i < 12; ++i) L.push_back({labels[i], m.extrasIndex == i});
+            "Clear weather", std::string("Freeze time: ") + (m.frozenTime ? "on" : "off"), "Set morning",
+            std::string("Unlimited stamina: ") + (m.staminaOn ? "on" : "off")};
+        for (int i = 0; i < 13; ++i) L.push_back({labels[i], m.extrasIndex == i});
         break;
       }
       case Screen::Wanted:
