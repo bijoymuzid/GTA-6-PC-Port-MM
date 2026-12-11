@@ -47,11 +47,14 @@ void onKey(DWORD key, WORD /*repeats*/, BYTE /*scanCode*/, BOOL /*isExtended*/, 
   gPendingKey.compare_exchange_strong(expected, pending);   // keep the first key of the frame
 }
 
-// The money actions of the menu (Fill / Fix) share the notification code with the F7 key.
-void runWalletAction(wallet::Action action) {
+// The money actions of the menu (Fill / Fix / custom add) share the notification code with the F7 key.
+// customAmount > 0 = add that much (clamped under bankTarget); 0 = fill to bankTarget.
+void runWalletAction(wallet::Action action, long long bankTarget = wallet::kSafeTarget, long long customAmount = 0) {
   std::string reason;
   long long moved = 0;
-  if (action == wallet::Action::AddToBank) moved = wallet::game::fillBank(reason);
+  if (action == wallet::Action::AddToBank)
+    moved = customAmount > 0 ? wallet::game::addCustomBank(customAmount, reason, bankTarget)
+                             : wallet::game::fillBank(reason, bankTarget);
   else if (action == wallet::Action::FixBank) moved = wallet::game::fixBank(reason);
   else return;
   if (moved > 0) {
@@ -89,7 +92,8 @@ void handleDecision(const menu::Decision& d) {
     case menu::Action::BoostVehicle: { std::string r; spawn::setVehicleBoost(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::ClearWeather: { std::string r; spawn::clearWeather(r); showNotification(r.c_str()); break; }
     case menu::Action::FreezeTimeToggle: { std::string r; spawn::setFrozenTime(d.flag, r); showNotification(r.c_str()); break; }
-    case menu::Action::FillBank: runWalletAction(wallet::Action::AddToBank); break;
+    case menu::Action::FillBank: runWalletAction(wallet::Action::AddToBank, d.bankTarget); break;
+    case menu::Action::AddCustomBank: runWalletAction(wallet::Action::AddToBank, d.bankTarget, d.bankAmount); break;
     case menu::Action::FixBank: runWalletAction(wallet::Action::FixBank); break;
     case menu::Action::None:
     default:

@@ -27,14 +27,24 @@ int main() {
   check(wallet::formatMoney(100000) == "+$100,000", "formatMoney(100000) == +$100,000");
   check(wallet::formatMoney(49999) == "+$49,999", "formatMoney(49999) == +$49,999");
   check(wallet::formatMoney(0) == "+$0", "formatMoney(0) == +$0");
-  // Task 1a: F8 fill maths and the over-limit test
-  check(wallet::fillAmount(1263) == 13637, "fillAmount(1263) == 13637");
-  check(wallet::fillAmount(14900) == 0 && wallet::fillAmount(101263) == 0,
-        "fillAmount(14900) == 0 && fillAmount(101263) == 0");
-  check(wallet::fillAmount(0) == 14900, "fillAmount(0) == 14900");
+  // Task 1a: F8 fill maths and the over-limit test (default target is Silver $99,900 now)
+  check(wallet::fillAmount(1263) == 98637 && wallet::fillAmount(1263, wallet::kStandardSafeTarget) == 13637,
+        "fillAmount(1263) Silver default == 98637; Standard target == 13637");
+  check(wallet::fillAmount(99900) == 0 && wallet::fillAmount(101263) == 0
+            && wallet::fillAmount(14900, wallet::kStandardSafeTarget) == 0,
+        "fillAmount at/over target == 0 (Silver 99900, Standard 14900)");
+  check(wallet::fillAmount(0) == 99900 && wallet::fillAmount(0, wallet::kStandardSafeTarget) == 14900,
+        "fillAmount(0) == 99900 Silver; == 14900 Standard");
   check(wallet::fillAmount(-5) == 0, "fillAmount(-5) == 0");
-  check(wallet::isOverLimit(101263) && wallet::isOverLimit(14901) && !wallet::isOverLimit(14900),
-        "isOverLimit(101263) && isOverLimit(14901) && !isOverLimit(14900)");
+  check(wallet::isOverLimit(101263) && wallet::isOverLimit(99901) && !wallet::isOverLimit(99900)
+            && wallet::isOverLimit(14901, wallet::kStandardSafeTarget) && !wallet::isOverLimit(14900, wallet::kStandardSafeTarget),
+        "isOverLimit: Silver default 99900 and Standard 14900 boundaries");
+  // Custom add: clamped so checking + add never passes the target (money stays usable, not frozen)
+  check(wallet::addAmount(14900, 50000) == 50000 && wallet::addAmount(90000, 50000) == 9900
+            && wallet::addAmount(99900, 1000) == 0 && wallet::addAmount(5000, 0) == 0 && wallet::addAmount(5000, -100) == 0,
+        "addAmount: exact under target, clamped at 99900, 0 at/over target or bad amount");
+  check(wallet::addAmount(10000, 50000, wallet::kStandardSafeTarget) == 4900,
+        "addAmount Standard target: (10000,50000) clamped to 4900 (total 14900)");
   // Task 1b: F7 fix maths and the new decide
   check(wallet::fixAmount(101263) == 91263, "fixAmount(101263) == 91263");
   check(wallet::fixAmount(10000) == 0 && wallet::fixAmount(500) == 0,
@@ -92,14 +102,38 @@ int main() {
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root; m.rootIndex = 2;
     menu::press(m, menu::Key::Confirm, d);
-    const bool buck = m.screen == menu::Screen::BuckMe;
-    m.buckmeIndex = 1;
+    const bool buck = m.screen == menu::Screen::BuckMe && m.buckmeIndex == 0;
+    const auto BL = menu::lines(m);
+    const bool rows = BL.size() == 4 && BL[0].text == "Fill to $99,900 (Silver)" && BL[0].selected
+                      && BL[1].text == "Fill to $14,900 (Standard)" && BL[2].text == "Add custom amount..."
+                      && BL[3].text == "Fix a frozen account";
+    menu::press(m, menu::Key::Confirm, d);   // row 0: Silver fill (default)
+    const bool silver = d.action == menu::Action::FillBank && d.bankTarget == wallet::kSilverSafeTarget
+                        && m.screen == menu::Screen::Closed;
+    m.screen = menu::Screen::Root; m.rootIndex = 2; menu::press(m, menu::Key::Confirm, d);
+    m.buckmeIndex = 1; menu::press(m, menu::Key::Confirm, d);   // row 1: Standard fill
+    const bool standard = d.action == menu::Action::FillBank && d.bankTarget == wallet::kStandardSafeTarget
+                          && m.screen == menu::Screen::Closed;
+    m.screen = menu::Screen::Root; m.rootIndex = 2; menu::press(m, menu::Key::Confirm, d);
+    m.buckmeIndex = 2; menu::press(m, menu::Key::Confirm, d);   // row 2: custom amount screen
+    const bool customScreen = m.screen == menu::Screen::BuckMeAmount && m.buckmeAmtIndex == 0;
+    menu::press(m, menu::Key::Right, d);   // $1,000 -> $5,000
+    const auto AL = menu::lines(m);
+    const bool amtRow = m.buckmeAmtIndex == 1 && AL.size() == 2 && AL[1].text == "Amount: $5,000" && AL[1].selected;
     menu::press(m, menu::Key::Confirm, d);
+    const bool custom = d.action == menu::Action::AddCustomBank && d.bankAmount == 5000
+                        && d.bankTarget == wallet::kSilverSafeTarget && m.screen == menu::Screen::Closed;
+    m.screen = menu::Screen::Root; m.rootIndex = 2; menu::press(m, menu::Key::Confirm, d);
+    m.buckmeIndex = 2; menu::press(m, menu::Key::Confirm, d);
+    menu::press(m, menu::Key::Back, d);
+    const bool customBack = m.screen == menu::Screen::BuckMe;
+    m.buckmeIndex = 3; menu::press(m, menu::Key::Confirm, d);   // row 3: Fix
     const bool fixed = d.action == menu::Action::FixBank && m.screen == menu::Screen::Closed;
     menu::Model r; r.screen = menu::Screen::Root; r.rootIndex = 0;
     const auto L = menu::lines(r);
-    check(buck && fixed && L.size() == 4 && L[0].selected && !L[1].selected,
-          "Root->BuckMe; Confirm on Fix -> FixBank, Closed; Root lines() = 4 body rows, row 0 selected");
+    check(buck && rows && silver && standard && customScreen && amtRow && custom && customBack && fixed
+              && L.size() == 4 && L[0].selected && !L[1].selected,
+          "BuckMe: Silver/Standard fills, custom $5,000 add (Silver ceiling), Back, Fix; Root lines() = 4 rows");
   }
   // Task 1b: Vehicles screen, Done screen, paging rows
   {

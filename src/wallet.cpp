@@ -18,6 +18,13 @@ long long fillAmount(long long checking, long long target, long long perPress) {
   return room < perPress ? room : perPress;
 }
 
+long long addAmount(long long checking, long long amount, long long target) {
+  if (checking < 0 || amount <= 0) return 0;
+  if (checking >= target) return 0;
+  const long long room = target - checking;   // never let checking + amount pass the (under-cap) target
+  return amount < room ? amount : room;
+}
+
 bool isOverLimit(long long checking, long long limit) {
   return checking > limit;
 }
@@ -316,14 +323,29 @@ int64_t firstStackQuantity(std::string& reason) {
   return qty;
 }
 
-// F8: fill checking to wallet::kSafeTarget. Returns what moved (0 = nothing; reason says why).
-long long fillBank(std::string& reason) {
+// F8/menu fill: fill checking to target (Silver $99,900 by default, Standard $14,900 from the menu).
+// Returns what moved (0 = nothing; reason says why). The end balance never passes target, which stays
+// under the tier cap, so the added money stays spendable instead of freezing the account.
+long long fillBank(std::string& reason, long long target) {
   if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
+  if (target <= 0) target = kSafeTarget;
   const int64_t checking = firstStackQuantity(reason);
   if (checking < 0) return 0;   // reason already set
-  if (isOverLimit(checking)) { reason = "over the safe limit - press F7 to fix"; return 0; }
-  const long long add = fillAmount(checking);
-  if (add == 0) { reason = "BuckMe is at its safe limit ($14,900)"; return 0; }
+  if (isOverLimit(checking, target)) { reason = "over the safe limit - press F7 to fix"; return 0; }
+  const long long add = fillAmount(checking, target);
+  if (add == 0) { reason = "BuckMe is at its safe limit (" + formatMoney(target).substr(1) + ")"; return 0; }
+  return changeBank(+add, reason);
+}
+
+// Menu custom add: add the requested amount, clamped so checking never goes over target (see fillBank).
+long long addCustomBank(long long amount, std::string& reason, long long target) {
+  if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
+  if (target <= 0) target = kSafeTarget;
+  const int64_t checking = firstStackQuantity(reason);
+  if (checking < 0) return 0;   // reason already set
+  if (isOverLimit(checking, target)) { reason = "over the safe limit - press F7 to fix"; return 0; }
+  const long long add = addAmount(checking, amount, target);
+  if (add == 0) { reason = "BuckMe is at its safe limit (" + formatMoney(target).substr(1) + ")"; return 0; }
   return changeBank(+add, reason);
 }
 

@@ -3,10 +3,14 @@
 #include <string>
 namespace wallet {
   constexpr long long kBankCap = 999999999LL;
-  constexpr long long kSafeTarget = 14900LL;   // below every BuckMe tier cap (lowest is $15,000)
-  constexpr long long kFixTarget  = 10000LL;   // where F7 leaves a frozen/over-limit account
+  constexpr long long kStandardSafeTarget = 14900LL;  // Standard ($15,000 cap, Ch.1) minus $100 margin
+  constexpr long long kSilverSafeTarget   = 99900LL;  // Silver ($100,000 cap, Ch.2) minus $100 margin: never over the cap, so never frozen by the fill itself
+  constexpr long long kSafeTarget = kSilverSafeTarget;  // default fill target (Bijoy is Silver now; Standard row stays in the menu)
+  constexpr long long kFixTarget  = 10000LL;   // where F7 leaves a frozen/over-limit account (below every tier cap, so it always cures)
   // F8: amount to ADD so that checking reaches target (0 when checking >= target).
   long long fillAmount(long long checking, long long target = kSafeTarget, long long perPress = 100000LL);
+  // Custom add: amount that can be added without checking going over target (clamped to the room left).
+  long long addAmount(long long checking, long long amount, long long target = kSafeTarget);
   // true when checking is over target: the account is (or is about to be) frozen.
   bool isOverLimit(long long checking, long long limit = kSafeTarget);
   // Returns the amount that can actually be added so current+amount <= cap (never negative).
@@ -31,7 +35,8 @@ namespace wallet::game {
   bool playerInfoValid();            // true in story mode with a player (player-info pointer non-null)
   long long bankBalance();           // game's bank getter, -1 when it faulted
   long long addBank(long long amount, std::string& reason);   // returns what was added (0 = nothing; see reason)
-  long long fillBank(std::string& reason);   // F8: fill checking to wallet::kSafeTarget; returns what moved (0 = nothing)
+  long long fillBank(std::string& reason, long long target = kSafeTarget);   // F8/menu: fill checking to target; returns what moved (0 = nothing)
+  long long addCustomBank(long long amount, std::string& reason, long long target = kSafeTarget);  // menu custom add, clamped under target; returns what moved (0 = nothing)
   long long fixBank(std::string& reason);    // F7: lower checking to wallet::kFixTarget; returns what moved (0 = nothing)
 }
 #endif  // MONEY_MOD_GAME

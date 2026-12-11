@@ -16,6 +16,16 @@ namespace menu {
       if (n <= 0) return 0;
       return ((index + delta) % n + n) % n;
     }
+    // "$99,900" for a BuckMe amount row (amounts are never negative here).
+    std::string moneyText(long long amount) {
+      const std::string digits = std::to_string(amount);
+      std::string out = "$";
+      for (size_t i = 0; i < digits.size(); ++i) {
+        if (i > 0 && (digits.size() - i) % 3 == 0) out.push_back(',');
+        out.push_back(digits[i]);
+      }
+      return out;
+    }
   }  // namespace
 
   void press(Model& m, Key k, Decision& d) {
@@ -88,12 +98,27 @@ namespace menu {
         break;
       }
       case Screen::BuckMe:
-        if (k == Key::Up || k == Key::Down) m.buckmeIndex = 1 - m.buckmeIndex;
+        if (k == Key::Up) m.buckmeIndex = stepWrap(m.buckmeIndex, -1, 4);
+        else if (k == Key::Down) m.buckmeIndex = stepWrap(m.buckmeIndex, +1, 4);
         else if (k == Key::Confirm) {
-          d.action = (m.buckmeIndex == 0) ? Action::FillBank : Action::FixBank;
-          m.screen = Screen::Closed;
+          if (m.buckmeIndex == 0) { d.action = Action::FillBank; d.bankTarget = 99900; m.screen = Screen::Closed; }
+          else if (m.buckmeIndex == 1) { d.action = Action::FillBank; d.bankTarget = 14900; m.screen = Screen::Closed; }
+          else if (m.buckmeIndex == 2) { m.buckmeAmtIndex = 0; m.screen = Screen::BuckMeAmount; }
+          else { d.action = Action::FixBank; m.screen = Screen::Closed; }
         } else if (k == Key::Back) m.screen = Screen::Root;
         break;
+      case Screen::BuckMeAmount: {
+        constexpr int n = int(sizeof(kBuckMeAmounts) / sizeof(kBuckMeAmounts[0]));
+        if (k == Key::Left) m.buckmeAmtIndex = stepWrap(m.buckmeAmtIndex, -1, n);
+        else if (k == Key::Right) m.buckmeAmtIndex = stepWrap(m.buckmeAmtIndex, +1, n);
+        else if (k == Key::Confirm) {
+          d.action = Action::AddCustomBank;
+          d.bankAmount = kBuckMeAmounts[m.buckmeAmtIndex];
+          d.bankTarget = 99900;   // Silver ceiling: the wallet clamps so the total never passes it
+          m.screen = Screen::Closed;
+        } else if (k == Key::Back) m.screen = Screen::BuckMe;
+        break;
+      }
       case Screen::Extras: {
         constexpr int n = 12;
         if (k == Key::Up) m.extrasIndex = stepWrap(m.extrasIndex, -1, n);
@@ -134,7 +159,8 @@ namespace menu {
       case Screen::Items:      return "Left/Right page  Enter choose  Backspace back";
       case Screen::Quantity:   return "Left/Right amount  Enter give  Backspace back";
       case Screen::Vehicles:   return "Left/Right car or bike  Enter spawn  Backspace back";
-      case Screen::BuckMe:     return "Enter choose  Backspace back";
+      case Screen::BuckMe:     return "Up/Down move   Enter choose   Backspace back";
+      case Screen::BuckMeAmount: return "Left/Right amount  Enter add  Backspace back";
       case Screen::Extras:     return "Up/Down move   Enter choose   Backspace back";
       case Screen::Done:       return "any key to close";
       case Screen::Closed:
@@ -186,8 +212,14 @@ namespace menu {
         break;
       }
       case Screen::BuckMe:
-        L.push_back({"Fill to $14,900", m.buckmeIndex == 0});
-        L.push_back({"Fix a frozen account", m.buckmeIndex == 1});
+        L.push_back({"Fill to $99,900 (Silver)", m.buckmeIndex == 0});
+        L.push_back({"Fill to $14,900 (Standard)", m.buckmeIndex == 1});
+        L.push_back({"Add custom amount...", m.buckmeIndex == 2});
+        L.push_back({"Fix a frozen account", m.buckmeIndex == 3});
+        break;
+      case Screen::BuckMeAmount:
+        L.push_back({"Add to BuckMe", false});
+        L.push_back({"Amount: " + moneyText(kBuckMeAmounts[m.buckmeAmtIndex]), true});
         break;
       case Screen::Extras: {
         const std::string labels[12] = {"Heal me",
