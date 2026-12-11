@@ -460,6 +460,9 @@ bool init(char* why, int whyLen) {
   gVehicleFxNative = true;
   gClockNative = true;
   gWeatherNative = true;
+  gWantedNative = true;
+  gWeaponNative = true;
+  gVehToolsNative = true;
   struct Need { uint64_t id; const char* feature; bool* flag; };
   const Need needs[] = {
       {0x6471F11FF69D8A77ull, "items",    &gItemNative},   // PLAYER_PED_ID
