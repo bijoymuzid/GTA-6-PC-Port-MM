@@ -3,8 +3,8 @@
 #include <string>
 namespace wallet {
   constexpr long long kBankCap = 999999999LL;
-  constexpr long long kStandardSafeTarget = 14900LL;  // Standard ($15,000 cap, Ch.1) minus $100 margin
-  constexpr long long kSilverSafeTarget   = 99900LL;  // Silver ($100,000 cap, Ch.2) minus $100 margin: never over the cap, so never frozen by the fill itself
+  constexpr long long kStandardSafeTarget = 14900LL;  // Standard ($15,000 cap, Ch.1) minus $100 margin (TOTAL bank: checking+savings)
+  constexpr long long kSilverSafeTarget   = 90000LL;  // Silver ($100,000 cap, Ch.2) minus $10,000 headroom for pending payouts (TOTAL bank)
   constexpr long long kSafeTarget = kSilverSafeTarget;  // default fill target (Bijoy is Silver now; Standard row stays in the menu)
   constexpr long long kFixTarget  = 10000LL;   // where F7 leaves a frozen/over-limit account (below every tier cap, so it always cures)
   // F8: amount to ADD so that checking reaches target (0 when checking >= target).
@@ -36,7 +36,7 @@ namespace wallet::game {
   long long bankBalance();           // game's bank getter, -1 when it faulted
   long long addBank(long long amount, std::string& reason);   // returns what was added (0 = nothing; see reason)
   long long fillBank(std::string& reason, long long target = kSafeTarget);   // F8/menu: fill checking to target; returns what moved (0 = nothing)
-  long long addCustomBank(long long amount, std::string& reason, long long target = kSafeTarget);  // menu custom add, clamped under target; returns what moved (0 = nothing)
+  long long addCustomBank(long long amount, std::string& reason, long long target = kSafeTarget);  // menu custom add, clamped so checking+savings stays under target; returns what moved (0 = nothing)
   long long fixBank(std::string& reason);    // F7: lower checking to wallet::kFixTarget; returns what moved (0 = nothing)
 }
 #endif  // MONEY_MOD_GAME

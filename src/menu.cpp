@@ -16,7 +16,7 @@ namespace menu {
       if (n <= 0) return 0;
       return ((index + delta) % n + n) % n;
     }
-    // "$99,900" for a BuckMe amount row (amounts are never negative here).
+    // "$90,000" for a BuckMe amount row (amounts are never negative here).
     std::string moneyText(long long amount) {
       const std::string digits = std::to_string(amount);
       std::string out = "$";
@@ -37,14 +37,17 @@ namespace menu {
       case Screen::Closed:
         break;
       case Screen::Root:
-        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 4);
-        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 4);
+        if (k == Key::Up) m.rootIndex = stepWrap(m.rootIndex, -1, 7);
+        else if (k == Key::Down) m.rootIndex = stepWrap(m.rootIndex, +1, 7);
         else if (k == Key::Confirm) {
           switch (m.rootIndex) {
             case 0: m.catIndex = 0; m.screen = Screen::Categories; break;
             case 1: m.vehIndex = 0; m.screen = Screen::Vehicles; break;
             case 2: m.screen = Screen::BuckMe; break;
             case 3: m.extrasIndex = 0; m.screen = Screen::Extras; break;
+            case 4: m.wantedIndex = 0; m.screen = Screen::Wanted; break;
+            case 5: m.weaponsIndex = 0; m.screen = Screen::Weapons; break;
+            case 6: m.vehToolsIndex = 0; m.screen = Screen::VehTools; break;
             default: break;
           }
         }
@@ -101,7 +104,7 @@ namespace menu {
         if (k == Key::Up) m.buckmeIndex = stepWrap(m.buckmeIndex, -1, 4);
         else if (k == Key::Down) m.buckmeIndex = stepWrap(m.buckmeIndex, +1, 4);
         else if (k == Key::Confirm) {
-          if (m.buckmeIndex == 0) { d.action = Action::FillBank; d.bankTarget = 99900; m.screen = Screen::Closed; }
+          if (m.buckmeIndex == 0) { d.action = Action::FillBank; d.bankTarget = 90000; m.screen = Screen::Closed; }
           else if (m.buckmeIndex == 1) { d.action = Action::FillBank; d.bankTarget = 14900; m.screen = Screen::Closed; }
           else if (m.buckmeIndex == 2) { m.buckmeAmtIndex = 0; m.screen = Screen::BuckMeAmount; }
           else { d.action = Action::FixBank; m.screen = Screen::Closed; }
@@ -114,7 +117,7 @@ namespace menu {
         else if (k == Key::Confirm) {
           d.action = Action::AddCustomBank;
           d.bankAmount = kBuckMeAmounts[m.buckmeAmtIndex];
-          d.bankTarget = 99900;   // Silver ceiling: the wallet clamps so the total never passes it
+          d.bankTarget = 90000;   // Silver ceiling: the wallet clamps so the total never passes it
           m.screen = Screen::Closed;
         } else if (k == Key::Back) m.screen = Screen::BuckMe;
         break;
@@ -142,6 +145,55 @@ namespace menu {
         } else if (k == Key::Back) m.screen = Screen::Root;
         break;
       }
+      case Screen::Wanted:
+        if (k == Key::Up) m.wantedIndex = stepWrap(m.wantedIndex, -1, 3);
+        else if (k == Key::Down) m.wantedIndex = stepWrap(m.wantedIndex, +1, 3);
+        else if (k == Key::Confirm) {
+          if (m.wantedIndex == 0) { d.action = Action::ClearWanted; m.screen = Screen::Closed; }
+          else if (m.wantedIndex == 1) { m.neverWantedOn = !m.neverWantedOn; d.flag = m.neverWantedOn; d.action = Action::NeverWantedToggle; m.screen = Screen::Closed; }
+          else m.screen = Screen::WantedLevel;
+        } else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      case Screen::WantedLevel:
+        if (k == Key::Left) m.wantedLevelIndex = stepWrap(m.wantedLevelIndex, -1, 7);
+        else if (k == Key::Right) m.wantedLevelIndex = stepWrap(m.wantedLevelIndex, +1, 7);
+        else if (k == Key::Confirm) { d.action = Action::SetWantedLevel; d.quantity = m.wantedLevelIndex; m.screen = Screen::Closed; }
+        else if (k == Key::Back) m.screen = Screen::Wanted;
+        break;
+      case Screen::Weapons:
+        if (k == Key::Up) m.weaponsIndex = stepWrap(m.weaponsIndex, -1, 3);
+        else if (k == Key::Down) m.weaponsIndex = stepWrap(m.weaponsIndex, +1, 3);
+        else if (k == Key::Confirm) {
+          switch (m.weaponsIndex) {
+            case 0: m.infAmmoOn = !m.infAmmoOn; d.flag = m.infAmmoOn; d.action = Action::InfiniteAmmoToggle; break;
+            case 1: m.explosiveOn = !m.explosiveOn; d.flag = m.explosiveOn; d.action = Action::ExplosiveAmmoToggle; break;
+            case 2: m.oneShotOn = !m.oneShotOn; d.flag = m.oneShotOn; d.action = Action::OneShotToggle; break;
+            default: break;
+          }
+          m.screen = Screen::Closed;
+        } else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      case Screen::VehTools: {
+        constexpr int n = 6;
+        constexpr int np = int(sizeof(kEnginePowers) / sizeof(kEnginePowers[0]));
+        if (k == Key::Up) m.vehToolsIndex = stepWrap(m.vehToolsIndex, -1, n);
+        else if (k == Key::Down) m.vehToolsIndex = stepWrap(m.vehToolsIndex, +1, n);
+        else if ((k == Key::Left || k == Key::Right) && m.vehToolsIndex == 1) {
+          m.enginePowerIndex = stepWrap(m.enginePowerIndex, (k == Key::Right) ? +1 : -1, np);
+        } else if (k == Key::Confirm) {
+          switch (m.vehToolsIndex) {
+            case 0: m.vehGodOn = !m.vehGodOn; d.flag = m.vehGodOn; d.action = Action::VehicleGodToggle; break;
+            case 1: d.power = kEnginePowers[m.enginePowerIndex]; d.action = Action::SetEnginePower; break;
+            case 2: d.action = Action::FlipVehicle; break;
+            case 3: d.action = Action::FixTyres; break;
+            case 4: m.doorsOpenOn = !m.doorsOpenOn; d.flag = m.doorsOpenOn; d.action = Action::DoorsToggle; break;
+            case 5: m.engineOn = !m.engineOn; d.flag = m.engineOn; d.action = Action::EngineToggle; break;
+            default: break;
+          }
+          m.screen = Screen::Closed;
+        } else if (k == Key::Back) m.screen = Screen::Root;
+        break;
+      }
       case Screen::Done:
         m.screen = Screen::Closed;   // any key closes
         break;
@@ -162,6 +214,10 @@ namespace menu {
       case Screen::BuckMe:     return "Up/Down move   Enter choose   Backspace back";
       case Screen::BuckMeAmount: return "Left/Right amount  Enter add  Backspace back";
       case Screen::Extras:     return "Up/Down move   Enter choose   Backspace back";
+      case Screen::Wanted:     return "Up/Down move   Enter choose   Backspace back";
+      case Screen::WantedLevel: return "Left/Right stars  Enter set  Backspace back";
+      case Screen::Weapons:    return "Up/Down move   Enter choose   Backspace back";
+      case Screen::VehTools:   return "Up/Down move   Enter choose   Backspace back";
       case Screen::Done:       return "any key to close";
       case Screen::Closed:
       default:                 return "";
@@ -178,6 +234,9 @@ namespace menu {
         L.push_back({"Vehicles", m.rootIndex == 1});
         L.push_back({"BuckMe", m.rootIndex == 2});
         L.push_back({"Extras", m.rootIndex == 3});
+        L.push_back({"Wanted", m.rootIndex == 4});
+        L.push_back({"Weapons", m.rootIndex == 5});
+        L.push_back({"Vehicle", m.rootIndex == 6});
         break;
       case Screen::Categories:
         for (int c = 0; c < items::kCategoryCount; ++c)
@@ -212,7 +271,7 @@ namespace menu {
         break;
       }
       case Screen::BuckMe:
-        L.push_back({"Fill to $99,900 (Silver)", m.buckmeIndex == 0});
+        L.push_back({"Fill to $90,000 (Silver)", m.buckmeIndex == 0});
         L.push_back({"Fill to $14,900 (Standard)", m.buckmeIndex == 1});
         L.push_back({"Add custom amount...", m.buckmeIndex == 2});
         L.push_back({"Fix a frozen account", m.buckmeIndex == 3});
@@ -227,6 +286,30 @@ namespace menu {
             "Clean my vehicle", "Lock my vehicle", "Boost my vehicle", "Set noon", "Set midnight",
             "Clear weather", std::string("Freeze time: ") + (m.frozenTime ? "on" : "off"), "Set morning"};
         for (int i = 0; i < 12; ++i) L.push_back({labels[i], m.extrasIndex == i});
+        break;
+      }
+      case Screen::Wanted:
+        L.push_back({"Clear wanted level", m.wantedIndex == 0});
+        L.push_back({std::string("Never wanted: ") + (m.neverWantedOn ? "on" : "off"), m.wantedIndex == 1});
+        L.push_back({"Set wanted level...", m.wantedIndex == 2});
+        break;
+      case Screen::WantedLevel:
+        L.push_back({"Wanted level", false});
+        L.push_back({"Stars: " + std::to_string(m.wantedLevelIndex), true});
+        break;
+      case Screen::Weapons:
+        L.push_back({std::string("Infinite ammo: ") + (m.infAmmoOn ? "on" : "off"), m.weaponsIndex == 0});
+        L.push_back({std::string("Explosive bullets: ") + (m.explosiveOn ? "on" : "off"), m.weaponsIndex == 1});
+        L.push_back({std::string("One-shot kills: ") + (m.oneShotOn ? "on" : "off"), m.weaponsIndex == 2});
+        break;
+      case Screen::VehTools: {
+        const std::string power = std::to_string(int(kEnginePowers[m.enginePowerIndex]));
+        L.push_back({std::string("Indestructible: ") + (m.vehGodOn ? "on" : "off"), m.vehToolsIndex == 0});
+        L.push_back({"Engine power: x" + power, m.vehToolsIndex == 1});
+        L.push_back({"Flip vehicle upright", m.vehToolsIndex == 2});
+        L.push_back({"Fix tyres", m.vehToolsIndex == 3});
+        L.push_back({m.doorsOpenOn ? "Close all doors" : "Open all doors", m.vehToolsIndex == 4});
+        L.push_back({std::string("Engine: ") + (m.engineOn ? "on" : "off"), m.vehToolsIndex == 5});
         break;
       }
       case Screen::Done:

@@ -27,22 +27,22 @@ int main() {
   check(wallet::formatMoney(100000) == "+$100,000", "formatMoney(100000) == +$100,000");
   check(wallet::formatMoney(49999) == "+$49,999", "formatMoney(49999) == +$49,999");
   check(wallet::formatMoney(0) == "+$0", "formatMoney(0) == +$0");
-  // Task 1a: F8 fill maths and the over-limit test (default target is Silver $99,900 now)
-  check(wallet::fillAmount(1263) == 98637 && wallet::fillAmount(1263, wallet::kStandardSafeTarget) == 13637,
-        "fillAmount(1263) Silver default == 98637; Standard target == 13637");
-  check(wallet::fillAmount(99900) == 0 && wallet::fillAmount(101263) == 0
+  // Task 1a: F8 fill maths and the over-limit test (default target is Silver $90,000 total now)
+  check(wallet::fillAmount(1263) == 88737 && wallet::fillAmount(1263, wallet::kStandardSafeTarget) == 13637,
+        "fillAmount(1263) Silver default == 88737; Standard target == 13637");
+  check(wallet::fillAmount(90000) == 0 && wallet::fillAmount(101263) == 0
             && wallet::fillAmount(14900, wallet::kStandardSafeTarget) == 0,
-        "fillAmount at/over target == 0 (Silver 99900, Standard 14900)");
-  check(wallet::fillAmount(0) == 99900 && wallet::fillAmount(0, wallet::kStandardSafeTarget) == 14900,
-        "fillAmount(0) == 99900 Silver; == 14900 Standard");
+        "fillAmount at/over target == 0 (Silver 90000, Standard 14900)");
+  check(wallet::fillAmount(0) == 90000 && wallet::fillAmount(0, wallet::kStandardSafeTarget) == 14900,
+        "fillAmount(0) == 90000 Silver; == 14900 Standard");
   check(wallet::fillAmount(-5) == 0, "fillAmount(-5) == 0");
-  check(wallet::isOverLimit(101263) && wallet::isOverLimit(99901) && !wallet::isOverLimit(99900)
+  check(wallet::isOverLimit(101263) && wallet::isOverLimit(90001) && !wallet::isOverLimit(90000)
             && wallet::isOverLimit(14901, wallet::kStandardSafeTarget) && !wallet::isOverLimit(14900, wallet::kStandardSafeTarget),
-        "isOverLimit: Silver default 99900 and Standard 14900 boundaries");
+        "isOverLimit: Silver default 90000 and Standard 14900 boundaries");
   // Custom add: clamped so checking + add never passes the target (money stays usable, not frozen)
-  check(wallet::addAmount(14900, 50000) == 50000 && wallet::addAmount(90000, 50000) == 9900
-            && wallet::addAmount(99900, 1000) == 0 && wallet::addAmount(5000, 0) == 0 && wallet::addAmount(5000, -100) == 0,
-        "addAmount: exact under target, clamped at 99900, 0 at/over target or bad amount");
+  check(wallet::addAmount(14900, 50000) == 50000 && wallet::addAmount(80000, 50000) == 10000
+            && wallet::addAmount(90000, 1000) == 0 && wallet::addAmount(5000, 0) == 0 && wallet::addAmount(5000, -100) == 0,
+        "addAmount: exact under target, clamped at 90000, 0 at/over target or bad amount");
   check(wallet::addAmount(10000, 50000, wallet::kStandardSafeTarget) == 4900,
         "addAmount Standard target: (10000,50000) clamped to 4900 (total 14900)");
   // Task 1b: F7 fix maths and the new decide
@@ -68,8 +68,8 @@ int main() {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
     menu::press(m, menu::Key::Down, d);
     const bool one = m.rootIndex == 1;
-    for (int i = 0; i < 3; ++i) menu::press(m, menu::Key::Down, d);
-    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x3 -> 0 (wrap through all four)");
+    for (int i = 0; i < 6; ++i) menu::press(m, menu::Key::Down, d);
+    check(one && m.rootIndex == 0, "Root+Down -> 1; +Down x6 -> 0 (wrap through all seven)");
   }
   {
     menu::Model m; menu::Decision d; m.screen = menu::Screen::Root;
@@ -104,7 +104,7 @@ int main() {
     menu::press(m, menu::Key::Confirm, d);
     const bool buck = m.screen == menu::Screen::BuckMe && m.buckmeIndex == 0;
     const auto BL = menu::lines(m);
-    const bool rows = BL.size() == 4 && BL[0].text == "Fill to $99,900 (Silver)" && BL[0].selected
+    const bool rows = BL.size() == 4 && BL[0].text == "Fill to $90,000 (Silver)" && BL[0].selected
                       && BL[1].text == "Fill to $14,900 (Standard)" && BL[2].text == "Add custom amount..."
                       && BL[3].text == "Fix a frozen account";
     menu::press(m, menu::Key::Confirm, d);   // row 0: Silver fill (default)
@@ -132,8 +132,8 @@ int main() {
     menu::Model r; r.screen = menu::Screen::Root; r.rootIndex = 0;
     const auto L = menu::lines(r);
     check(buck && rows && silver && standard && customScreen && amtRow && custom && customBack && fixed
-              && L.size() == 4 && L[0].selected && !L[1].selected,
-          "BuckMe: Silver/Standard fills, custom $5,000 add (Silver ceiling), Back, Fix; Root lines() = 4 rows");
+              && L.size() == 7 && L[0].selected && !L[1].selected,
+          "BuckMe: Silver/Standard fills, custom $5,000 add (Silver ceiling), Back, Fix; Root lines() = 7 rows");
   }
   // Task 1b: Vehicles screen, Done screen, paging rows
   {
@@ -240,8 +240,9 @@ int main() {
     bool hints = false;
     for (const auto& r : L)
       hints = hints || r.text.find("Backspace") != std::string::npos || r.text.find("F8") != std::string::npos;
-    check(L.size() == 4 && L[0].text == "Items" && L[0].selected && L[2].text == "BuckMe" && L[3].text == "Extras" && !hints,
-          "2.1: Root body = Items, Vehicles, BuckMe, Extras; no hint text inside the rows");
+    check(L.size() == 7 && L[0].text == "Items" && L[0].selected && L[2].text == "BuckMe" && L[3].text == "Extras"
+              && L[4].text == "Wanted" && L[5].text == "Weapons" && L[6].text == "Vehicle" && !hints,
+          "2.1: Root body = Items, Vehicles, BuckMe, Extras, Wanted, Weapons, Vehicle; no hint text inside the rows");
   }
   {   // (c)
     menu::Model m; m.screen = menu::Screen::Items; m.catIndex = 0;
@@ -324,6 +325,38 @@ int main() {
     const bool hint = menu::hint(m) == "Up/Down move   Enter choose   Backspace back";
     menu::Decision d2; menu::press(m, menu::Key::Down, d2);
     check(hint && m.extrasIndex == 1, "Extras hint names move/choose/back; Down moves selection");
+  }
+  {   // Wanted/Weapons/Vehicle packs: screens, toggles, stars, engine power
+    menu::Model m; menu::Decision d; m.screen = menu::Screen::Root; m.rootIndex = 4;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool wantedOpen = m.screen == menu::Screen::Wanted && m.wantedIndex == 0;
+    menu::press(m, menu::Key::Down, d);
+    menu::press(m, menu::Key::Confirm, d);   // Never wanted toggle on
+    const bool never = d.action == menu::Action::NeverWantedToggle && d.flag && m.neverWantedOn && m.screen == menu::Screen::Closed;
+    m.screen = menu::Screen::Root; m.rootIndex = 4; menu::press(m, menu::Key::Confirm, d);
+    m.wantedIndex = 2; menu::press(m, menu::Key::Confirm, d);
+    const bool lvlScreen = m.screen == menu::Screen::WantedLevel && m.wantedLevelIndex == 2;
+    menu::press(m, menu::Key::Right, d);   // 2 -> 3 stars
+    const auto WL = menu::lines(m);
+    const bool lvlRow = WL.size() == 2 && WL[1].text == "Stars: 3" && WL[1].selected;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool lvl = d.action == menu::Action::SetWantedLevel && d.quantity == 3 && m.screen == menu::Screen::Closed;
+    m.screen = menu::Screen::Root; m.rootIndex = 5; menu::press(m, menu::Key::Confirm, d);
+    const bool wepOpen = m.screen == menu::Screen::Weapons && m.weaponsIndex == 0;
+    menu::press(m, menu::Key::Confirm, d);   // Infinite ammo on
+    const bool inf = d.action == menu::Action::InfiniteAmmoToggle && d.flag && m.infAmmoOn;
+    m.screen = menu::Screen::Root; m.rootIndex = 6; menu::press(m, menu::Key::Confirm, d);
+    const bool vehOpen = m.screen == menu::Screen::VehTools && m.vehToolsIndex == 0;
+    m.vehToolsIndex = 1; menu::press(m, menu::Key::Right, d);   // power x1 -> x5
+    const auto VL = menu::lines(m);
+    const bool powRow = VL.size() == 6 && VL[1].text == "Engine power: x5" && VL[1].selected;
+    menu::press(m, menu::Key::Confirm, d);
+    const bool pow = d.action == menu::Action::SetEnginePower && d.power == 5.0f && m.screen == menu::Screen::Closed;
+    m.screen = menu::Screen::Root; m.rootIndex = 6; menu::press(m, menu::Key::Confirm, d);
+    m.vehToolsIndex = 3; menu::press(m, menu::Key::Confirm, d);
+    const bool tyres = d.action == menu::Action::FixTyres && m.screen == menu::Screen::Closed;
+    check(wantedOpen && never && lvlScreen && lvlRow && lvl && wepOpen && inf && vehOpen && powRow && pow && tyres,
+          "Packs: Wanted never/set-stars, Weapons infinite-ammo toggle, Vehicle power x5 + fix tyres");
   }
   return fails;
 }

@@ -3,11 +3,12 @@ Drop100K 2.1 - F8 menu mod for GTA VI (Xbox Series build 1.0.2.1) under larp-amd
 
 WHAT IT DOES
   In story mode:
-  - F8 menu -> BuckMe -> Fill to $99,900 (Silver): fills BuckMe checking up to $99,900
-    (Silver cap $100,000 minus $100). Example: balance $1,263 -> adds $98,637 -> $99,900.
+  - F8 menu -> BuckMe -> Fill to $90,000 total (Silver): fills BuckMe checking up to $90,000 total
+    (Silver cap $100,000 minus $10,000 headroom; savings counts toward the total).
+    Example: balance $1,263 -> adds $88,737 -> $90,000 total.
   - Fill to $14,900 (Standard) keeps the old Standard-safe fill ($15,000 cap minus $100).
   - Add custom amount...: Left/Right picks $1,000 / $5,000 / $10,000 / $25,000 / $50,000 /
-    $75,000 / $85,000, Enter adds it - clamped so your total never passes $99,900, so the
+    $75,000 / $85,000, Enter adds it - clamped so your total never passes $90,000 total, so the
     money stays usable and cannot freeze the account.
   - Press F7 once: lowers BuckMe checking to $10,000. Use it when the account is frozen
     (over its limit): it removes the excess and the account works again.
@@ -22,7 +23,7 @@ WHAT IT DOES
   Backspace back, Left/Right page or switch. F7 stays the instant fix. The header of every screen shows
   the author: Bijoy. The result screen (Done) shows OK / FAIL / WAIT before the result text.
 
-  WHY $99,900 / $14,900 AND NOT $100,000 ANY MORE
+  WHY $90,000 total / $14,900 AND NOT $100,000 ANY MORE
   BuckMe checking has an account limit that depends on story progress:
      Standard   $15,000     (Chapter 1)
      Silver    $100,000     (Chapter 2)
@@ -32,7 +33,7 @@ WHAT IT DOES
   limit the game freezes the account: no ATM, no BuckMe deposits or payments, no
   "pending" payouts. Drop100K 1.0 added $100,000 per press and froze accounts this way.
   Each fill target is its tier limit minus $100, and custom adds are clamped under
-  $99,900, so the money stays spendable. Pick the row for your tier (Silver from
+  $90,000 total, so the money stays spendable. Pick the row for your tier (Silver from
   Chapter 2). F7 is the cure for a save that is already frozen.
   (The real limit for your save is printed as "Account Limit" on the ATM Deposit screen.)
   Note: F7 is also larp's first-person key. Pressing F7 fixes the account AND toggles that
@@ -43,7 +44,7 @@ WHAT IT DOES
     +$13,637 BuckMe                              F8 filled the account
     -$91,263 BuckMe                              F7 lowered a frozen account
     Drop100K: over the safe limit - press F7 to fix   F8 on a frozen account (nothing added)
-    Drop100K: BuckMe is at its safe limit ($99,900)   fill/custom at the Silver target (nothing added)
+    Drop100K: BuckMe is at its safe limit ($90,000 total)   fill/custom at the Silver target (nothing added)
     Drop100K: BuckMe is at its safe limit ($14,900)   Standard fill at its target (nothing added)
     Drop100K: BuckMe is already fine ($X)             F7 on an account under $10,000
 

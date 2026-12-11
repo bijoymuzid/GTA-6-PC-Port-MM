@@ -59,7 +59,10 @@ made by **Bijoy**
 | **Remove spawned vehicles** | ⛔ **removed 2026-12-10** — both delete natives faulted in-game (`native …: faulted (0xC0000005)`), so the option was deleted entirely; no delete call remains | crash logs x3, see docs/STATUS-2026-12-10.md |
 | **Extras (Tier 1)**: Heal me, Repair my vehicle, Clean my vehicle, Set noon/midnight | ✅ works | `heal 75 -> 130 (max 130)`, `vehicle repaired`, `vehicle cleaned`, `time set to 23:00` / `12:00` |
 | **Extras (Tier 2, experimental)**: God mode on/off, Clear wanted, Clear weather, Freeze time, Lock/Boost vehicle, Set morning | 🔧 built, effect judging pending | notifications + log lines; judge by in-game observation before trusting |
-| **BuckMe** menu entries: `Fill to $99,900 (Silver)`, `Fill to $14,900 (Standard)`, `Add custom amount...` ($1,000-$85,000 presets, clamped under the $99,900 Silver total), `Fix a frozen account` (to $10,000) | ✅ built | `+$N BuckMe` |
+| **BuckMe** menu entries: `Fill to $90,000 (Silver)`, `Fill to $14,900 (Standard)`, `Add custom amount...` ($1,000-$85,000 presets, clamped so checking+savings stays under the $90,000 Silver total), `Fix a frozen account` (to $10,000) | ✅ built | `+$N BuckMe` |
+| **Wanted** screen: `Clear wanted level` (readback logged), `Never wanted` toggle, `Set wanted level...` (0-6 stars) | 🔧 built, judging in game | `wanted 2 -> 0 (score 400 -> 0)` |
+| **Weapons** screen: `Infinite ammo`, `Explosive bullets`, `One-shot headshots` toggles | 🔧 built, judging in game | toggle notifications + log lines |
+| **Vehicle** screen: `Indestructible`, `Engine power` (x1-x50 via Left/Right), `Flip vehicle upright`, `Fix tyres`, `Open/Close all doors`, `Engine on/off` | 🔧 built, judging in game | readback log lines (tyres/doors) |
 | **Designed menu ("Vice paper")**: navy panel, sunrise bar, Bijoy header on every screen, OK / FAIL / WAIT status on the result screen | ✅ built | screenshots in docs\screens\ |
 | **Installer EXE** (dist\Drop100K-Setup.exe): finds larp by itself, refuses while the game runs, uninstaller in Settings > Apps | ✅ built | Windows Settings > Apps > Drop100K |
 | Safety: every feature turns itself off with a `Drop100K: … off: <reason>` line instead of crashing; a give task that does not finish keeps its pin (never released early — that crashed the game) | ✅ | — |
@@ -240,14 +243,14 @@ After one F8 press, a line appears at the bottom: `Drop100K: +13637 BuckMe (befo
 
 | Key | Action |
 |---|---|
-| **F8 → BuckMe** | **Fill BuckMe checking.** Silver row fills to **$99,900** (under the $100,000 Silver cap); Standard row fills to **$14,900** (under the $15,000 cap); custom row adds your chosen preset amount, clamped so the total never passes $99,900. Notification `+$N BuckMe`. At the target it refuses and says so. |
+| **F8 → BuckMe** | **Fill BuckMe checking.** Silver row fills the **total** (checking+savings) to **$90,000** (under the $100,000 Silver cap, with headroom for pending payouts); Standard row fills the total to **$14,900**; custom row adds your chosen preset amount, clamped the same way. Notification `+$N BuckMe`. At the target it refuses and says so. If an ATM withdraw ever refuses after an add/fix, reload the save once — the banking script caches a frozen state that direct balance writes don't clear (proven 2026-12-11). |
 | **F7** | **Fix a frozen account.** Lowers BuckMe checking to **$10,000**; notification `-$N BuckMe`. On an account under $10,000 it says `BuckMe is already fine ($X)`. |
 
 - **One press = one action.** Holding F8 or F7 does *not* repeat (edge-triggered).
-- **Safe target, not a cap:** the balance never goes above the chosen row's target ($99,900 Silver / $14,900 Standard), which stays **under that tier's limit**, so the money stays spendable. F7 fix still lowers any frozen account to $10,000 (under every tier). At the target nothing is added and you're told.
+- **Safe target, not a cap:** the balance never goes above the chosen row's target ($90,000 total Silver / $14,900 Standard), which stays **under that tier's limit**, so the money stays spendable. F7 fix still lowers any frozen account to $10,000 (under every tier). At the target nothing is added and you're told.
 - **Story mode only.** In menus or online the mod stays idle that frame.
 
-**Why $99,900 / $14,900?** BuckMe checking has a per-tier **account limit** that rises only with story progress:
+**Why $90,000 total / $14,900?** BuckMe checking has a per-tier **account limit** that rises only with story progress:
 **Standard $15,000** (Chapter 1) → **Silver $100,000** (Chapter 2) → **Gold $500,000** (Chapter 3) → **Black $2,000,000** (Chapter 4).
 When the balance is over that limit the game **freezes** the account: no ATM, no BuckMe deposits or payments, and story payouts are held as *pending*. Drop100K 1.0's +$100,000 did exactly that. Each fill target is its tier's limit minus $100, and the custom add is clamped to the Silver total, so no BuckMe action here can push you over your tier limit and freeze the account; F7 is the cure for a save that is already frozen. Pick the row for your tier (Silver once you reach Chapter 2). Your real limit is printed as **Account Limit** on the ATM Deposit screen.
 
@@ -275,7 +278,7 @@ Drop100K: -91263 BuckMe (before 101263 after 10000)
 | Line | Meaning |
 |---|---|
 | `11/11 signatures ok` | ✅ Game build confirmed, all hooked functions match. |
-| `+N BuckMe (before X after Y)` | ✅ A fill/add worked. Y − X = N, exactly, and Y ≤ 99900 (Silver) or ≤ 14900 (Standard). |
+| `+N BuckMe (before X after Y)` | ✅ A fill/add worked. Y − X = N, exactly, and Y ≤ 90000 (Silver) or ≤ 14900 (Standard). |
 | `-N BuckMe (before X after Y)` | ✅ An F7 worked. X − Y = N, exactly, and Y = 10000. |
 | `nothing: <reason>` | ⚠️ Press did nothing (safe limit reached, inventory not ready, no player…). The reason is in the line. |
 | `disabled: <reason>` | 🛑 The feature turned itself off for this session (wrong game build / code mismatch). F8 does nothing until restart. **The game keeps running fine.** |

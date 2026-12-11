@@ -36,6 +36,9 @@ bool     gPlayerNative = false;    // set by init: every native the heal feature
 bool     gVehicleFxNative = false; // set by init: every native the repair/clean features need exists
 bool     gClockNative = false;     // set by init: every native the time feature needs exists
 bool     gWeatherNative = false;   // set by init: every native the weather feature needs exists
+bool     gWantedNative = false;    // wanted pack (clear/set/never): every native exists
+bool     gWeaponNative = false;    // weapons pack (infinite ammo/explosive/one-shot): every native exists
+bool     gVehToolsNative = false;  // vehicle tools pack: every native exists
 bool     gItemInitDone = false;    // init() ran (the native check needs the script fiber)
 bool     gItemOff    = false;      // item give disabled itself (fault); the rest of the menu keeps working
 uint64_t gLastAction = 0;          // GetTickCount64() of the last give/spawn (2-second cooldown)
@@ -479,7 +482,28 @@ bool init(char* why, int whyLen) {
       {0x116EA2F58A73CB9Full, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_DIRT_LEVEL
       {0x04D21127C5AD3A60ull, "clock", &gClockNative},     // SET_CLOCK_TIME
       {0x3BD903475A3C78C9ull, "player", &gPlayerNative},   // SET_ENTITY_INVINCIBLE
-      {0x6D738559B1B46693ull, "player", &gPlayerNative},   // CLEAR_PLAYER_WANTED_LEVEL
+      {0x6D738559B1B46693ull, "wanted", &gWantedNative},   // CLEAR_PLAYER_WANTED_LEVEL (ped form proven live 2026-12-11)
+      {0xF6740262543ACD06ull, "wanted", &gWantedNative},   // GET_PLAYER_WANTED_LEVEL
+      {0xB7E09B7422A029FEull, "wanted", &gWantedNative},   // GET_WANTED_SCORE
+      {0x88C97E5E37D82C5Full, "wanted", &gWantedNative},   // VI_RAISE_PLAYER_WANTED_LEVEL
+      {0x3CDC5451252F7504ull, "wanted", &gWantedNative},   // SET_POLICE_IGNORE_PLAYER
+      {0xC6E004E4798B2EC7ull, "wanted", &gWantedNative},   // _SET_DISABLE_PLAYER_WANTED_LEVEL
+      {0x494358BE0455E1F9ull, "weapons", &gWeaponNative},  // SET_PED_INFINITE_AMMO_CLIP
+      {0xB97496400434A90Cull, "weapons", &gWeaponNative},  // explosive-ammo candidate (unnamed Entity,bool; handler beside infinite-ammo)
+      {0xDC4745A9D456E737ull, "weapons", &gWeaponNative},  // _SET_PED_HEADSHOT_DAMAGE_MULTIPLIER
+      {0xAD41E5E73182066Bull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_CHEAT_POWER_INCREASE
+      {0xE96DF8FD94B93678ull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_TYRE_FIXED
+      {0x0522993D57192214ull, "vehtools", &gVehToolsNative},  // IS_VEHICLE_TYRE_BURST
+      {0xCAEF901A142F5B16ull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_TYRES_CAN_BURST
+      {0x187C68171888220Cull, "vehtools", &gVehToolsNative},  // GET_NUMBER_OF_VEHICLE_DOORS
+      {0x5B98DBEDAAF31C6Dull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_DOOR_OPEN
+      {0xE02F15F695C3DB46ull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_DOOR_SHUT (individual)
+      {0x3465D18749B305EBull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_ENGINE_ON
+      {0xFE1F80AD8D9CCCDAull, "vehtools", &gVehToolsNative},  // SET_VEHICLE_ON_GROUND_PROPERLY
+      {0x0121BBE16337CEB2ull, "vehtools", &gVehToolsNative},  // SET_ENTITY_ROTATION
+      {0x91D0AAF83DCF226Aull, "vehtools", &gVehToolsNative},  // GET_ENTITY_HEADING
+      {0xC3856EF8851E6EEBull, "vehtools", &gVehToolsNative},  // IS_VEHICLE_DOOR_FULLY_OPEN
+      {0x3BD903475A3C78C9ull, "vehtools", &gVehToolsNative},  // SET_ENTITY_INVINCIBLE (vehicle god)
       {0xECE1B51627A201A3ull, "weatherfx", &gWeatherNative}, // CLEAR_WEATHER_TYPE_PERSIST
       {0x6D40C881B2E5A6F3ull, "clock", &gClockNative},     // PAUSE_CLOCK
       {0xF8A2AA2669087595ull, "vehiclefx", &gVehicleFxNative}, // SET_VEHICLE_DOORS_LOCKED
@@ -636,14 +660,188 @@ bool setGodMode(bool on, std::string& result) {
   return true;
 }
 
+// ---- Wanted pack: clear (read back), set level, never wanted. Ped form proven live 2026-12-11:
+// GET_PLAYER_WANTED_LEVEL(me)=2 while (0)=0; CLEAR(me) took level 2->0 and score 400->0, still 0 after 3 s.
 bool clearWanted(std::string& result) {
-  if (!gPlayerNative) { result = "wanted off: a native is missing"; return false; }
+  if (!gWantedNative) { result = "wanted off: a native is missing"; return false; }
   const Entity ped = PLAYER::PLAYER_PED_ID();
   if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "wanted off: player not found"; return false; }
-  PLAYER::CLEAR_PLAYER_WANTED_LEVEL(ped);   // ped handle stands in for the player ref (only handle we have) - judged by effect in-game
-  logLine("Drop100K: wanted cleared");
-  result = "wanted cleared";
+  const int before = PLAYER::GET_PLAYER_WANTED_LEVEL(ped);
+  const int scoreBefore = LAW::GET_WANTED_SCORE(ped);
+  PLAYER::CLEAR_PLAYER_WANTED_LEVEL(ped);
+  const int after = PLAYER::GET_PLAYER_WANTED_LEVEL(ped);
+  const int scoreAfter = LAW::GET_WANTED_SCORE(ped);
+  char line[128];
+  std::snprintf(line, sizeof(line), "Drop100K: wanted %d -> %d (score %d -> %d)", before, after, scoreBefore, scoreAfter);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  if (after == 0) { result = "wanted cleared"; return true; }
+  result = "wanted still " + std::to_string(after);
+  return false;
+}
+
+bool setWantedLevel(int level, std::string& result) {
+  if (level <= 0) return clearWanted(result);
+  if (!gWantedNative) { result = "wanted off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "wanted off: player not found"; return false; }
+  const int before = PLAYER::GET_PLAYER_WANTED_LEVEL(ped);
+  PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL(ped, level);   // game daemon applies it (a beat later, when the wanted system is active)
+  char line[96];
+  std::snprintf(line, sizeof(line), "Drop100K: wanted raise to %d requested (was %d)", level, before);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = "wanted level " + std::to_string(level);
   return true;
+}
+
+bool setNeverWanted(bool on, std::string& result) {
+  if (!gWantedNative) { result = "wanted off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "wanted off: player not found"; return false; }
+  PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(ped, on ? TRUE : FALSE);
+  PLAYER::SET_POLICE_IGNORE_PLAYER(ped, on ? TRUE : FALSE);
+  logLine(on ? "Drop100K: never wanted on" : "Drop100K: never wanted off");
+  result = on ? "never wanted on" : "never wanted off";
+  return true;
+}
+
+// ---- Weapons pack: infinite ammo clip (corroborated), explosive ammo (unnamed candidate beside
+// the infinite-ammo handler, judged in-game), one-shot headshots (headshot damage multiplier). ----
+bool setInfiniteAmmo(bool on, std::string& result) {
+  if (!gWeaponNative) { result = "ammo off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "ammo off: player not found"; return false; }
+  WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, on ? TRUE : FALSE);
+  logLine(on ? "Drop100K: infinite ammo on" : "Drop100K: infinite ammo off");
+  result = on ? "infinite ammo on" : "infinite ammo off";
+  return true;
+}
+
+bool setExplosiveAmmo(bool on, std::string& result) {
+  if (!gWeaponNative) { result = "explosive off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "explosive off: player not found"; return false; }
+  vh::invoke<void>(0xB97496400434A90Cull, ped, on ? TRUE : FALSE);   // unnamed (entity,bool) candidate; this-frame, re-applied by applyToggles
+  logLine(on ? "Drop100K: explosive bullets on" : "Drop100K: explosive bullets off");
+  result = on ? "explosive bullets on" : "explosive bullets off";
+  return true;
+}
+
+bool setOneShot(bool on, std::string& result) {
+  if (!gWeaponNative) { result = "one-shot off: a native is missing"; return false; }
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) { result = "one-shot off: player not found"; return false; }
+  PED::_SET_PED_HEADSHOT_DAMAGE_MULTIPLIER(ped, on ? 100000.0f : 1.0f);
+  logLine(on ? "Drop100K: one-shot headshots on" : "Drop100K: one-shot headshots off");
+  result = on ? "one-shot headshots on" : "one-shot headshots off";
+  return true;
+}
+
+// ---- Vehicle tools pack: indestructible, cheat power, flip, tyres, doors, engine. ----
+bool setVehicleGod(bool on, std::string& result) {
+  if (!gVehToolsNative) { result = "vehicle off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "vehicle off: not in a vehicle"; return false; }
+  ENTITY::SET_ENTITY_INVINCIBLE(veh, on ? TRUE : FALSE);
+  logLine(on ? "Drop100K: vehicle indestructible on" : "Drop100K: vehicle indestructible off");
+  result = on ? "indestructible on" : "indestructible off";
+  return true;
+}
+
+bool setEnginePower(float power, std::string& result) {
+  if (!gVehToolsNative) { result = "power off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "power off: not in a vehicle"; return false; }
+  VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(veh, power);
+  char line[96];
+  std::snprintf(line, sizeof(line), "Drop100K: engine power x%.0f applied", static_cast<double>(power));
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = "engine power x" + std::to_string(int(power));
+  return true;
+}
+
+bool flipVehicle(std::string& result) {
+  if (!gVehToolsNative) { result = "flip off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "flip off: not in a vehicle"; return false; }
+  const float heading = ENTITY::GET_ENTITY_HEADING(veh);
+  const BOOL upright = VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(veh, TRUE, 0, FALSE);
+  ENTITY::SET_ENTITY_ROTATION(veh, Vector3{0.0f, 0.0f, heading}, 1, TRUE);
+  char line[96];
+  std::snprintf(line, sizeof(line), "Drop100K: flip upright (on-ground returned %d)", upright ? 1 : 0);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = "vehicle upright";
+  return true;
+}
+
+bool fixTyres(std::string& result) {
+  if (!gVehToolsNative) { result = "tyres off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "tyres off: not in a vehicle"; return false; }
+  VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(veh, FALSE);
+  int burst = 0;
+  for (int i = 0; i < 4; ++i) {
+    VEHICLE::SET_VEHICLE_TYRE_FIXED(veh, i);
+    if (VEHICLE::IS_VEHICLE_TYRE_BURST(veh, i, FALSE)) ++burst;
+  }
+  char line[96];
+  std::snprintf(line, sizeof(line), "Drop100K: tyres fixed (%d still burst)", burst);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = (burst == 0) ? "tyres fixed" : "tyres still burst";
+  return burst == 0;
+}
+
+bool setVehicleDoors(bool open, std::string& result) {
+  if (!gVehToolsNative) { result = "doors off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "doors off: not in a vehicle"; return false; }
+  const int n = VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS(veh);
+  const int count = (n > 0 && n < 16) ? n : 6;
+  if (open) {
+    for (int i = 0; i < count; ++i) VEHICLE::SET_VEHICLE_DOOR_OPEN(veh, i, FALSE, TRUE);
+  } else {
+    for (int i = 0; i < count; ++i) VEHICLE::SET_VEHICLE_DOOR_SHUT(veh, i, FALSE);
+  }
+  const BOOL door0Open = VEHICLE::IS_VEHICLE_DOOR_FULLY_OPEN(veh, 0);
+  char line[96];
+  std::snprintf(line, sizeof(line), "Drop100K: doors %s (%d doors, door0 fully-open=%d)",
+                open ? "opened" : "shut", count, door0Open ? 1 : 0);
+  line[sizeof(line) - 1] = '\0';
+  logLine(line);
+  result = open ? "doors open" : "doors shut";
+  return true;
+}
+
+bool setVehicleEngine(bool on, std::string& result) {
+  if (!gVehToolsNative) { result = "engine off: a native is missing"; return false; }
+  const Entity veh = PED::GET_VEHICLE_PED_IS_USING(PLAYER::PLAYER_PED_ID(), FALSE);
+  if (!veh.valid() || !ENTITY::DOES_ENTITY_EXIST(veh)) { result = "engine off: not in a vehicle"; return false; }
+  VEHICLE::SET_VEHICLE_ENGINE_ON(veh, on ? TRUE : FALSE, TRUE, FALSE);
+  logLine(on ? "Drop100K: engine on" : "Drop100K: engine off");
+  result = on ? "engine on" : "engine off";
+  return true;
+}
+
+// Per-frame re-apply for toggles the game's scripts reset (explosive ammo is this-frame by design).
+void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, bool vehGod) {
+  if (!neverWanted && !infAmmo && !explosive && !oneShot && !vehGod) return;
+  const Entity ped = PLAYER::PLAYER_PED_ID();
+  if (!ped.valid() || !ENTITY::DOES_ENTITY_EXIST(ped)) return;
+  if (neverWanted && gWantedNative) {
+    PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(ped, TRUE);
+    PLAYER::SET_POLICE_IGNORE_PLAYER(ped, TRUE);
+  }
+  if (infAmmo && gWeaponNative) WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, TRUE);
+  if (explosive && gWeaponNative) vh::invoke<void>(0xB97496400434A90Cull, ped, TRUE);
+  if (oneShot && gWeaponNative) PED::_SET_PED_HEADSHOT_DAMAGE_MULTIPLIER(ped, 100000.0f);
+  if (vehGod && gVehToolsNative) {
+    const Entity veh = PED::GET_VEHICLE_PED_IS_USING(ped, FALSE);
+    if (veh.valid() && ENTITY::DOES_ENTITY_EXIST(veh)) ENTITY::SET_ENTITY_INVINCIBLE(veh, TRUE);
+  }
 }
 
 bool clearWeather(std::string& result) {

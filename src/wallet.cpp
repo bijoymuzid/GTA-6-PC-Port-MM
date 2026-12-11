@@ -307,45 +307,61 @@ long long changeBank(long long delta, std::string& reason) {
   return moved;
 }
 
-// Stack-0 quantity (BuckMe checking) - NOT the getter, which sums Family Savings too.
-int64_t firstStackQuantity(std::string& reason) {
-  if (!enabled()) { reason = std::string("disabled: ") + gReason; return -1; }
+// Both bank stacks in one walk: items[0] = BuckMe checking, items[1] = Family Savings (0 when absent).
+// The tier limit / frozen state tracks the TOTAL (checking+savings), proven 2026-12-11: filling checking
+// alone to $99,900 with ~$14,880 savings took the total to $114,780 and ATM withdraws refused until a
+// save reload rebuilt the banking script's cached state. Targets therefore apply to the total.
+bool stacksQuantity(std::string& reason, int64_t& checking, int64_t& savings) {
+  checking = 0;
+  savings = 0;
+  if (!enabled()) { reason = std::string("disabled: ") + gReason; return false; }
 
   money_scan scan{};
   scan.lookup = reinterpret_cast<lookup_fn>(gBase + kRvaItemLookup);
   const int rc = findBankItems(scan);
-  if (rc == 3) { disable("inventory walk faulted"); reason = gReason; return -1; }
-  if (rc) { reason = rc == 1 ? "no player ped" : "inventory not ready"; return -1; }
-  if (scan.count == 0) { reason = "no cash item in bank"; return -1; }
+  if (rc == 3) { disable("inventory walk faulted"); reason = gReason; return false; }
+  if (rc) { reason = rc == 1 ? "no player ped" : "inventory not ready"; return false; }
+  if (scan.count == 0) { reason = "no cash item in bank"; return false; }
 
-  int64_t qty = 0;
-  if (!validateItem(scan.items[0], qty)) { reason = "bank item failed validation"; return -1; }
-  return qty;
+  if (!validateItem(scan.items[0], checking)) { reason = "bank item failed validation"; return false; }
+  if (scan.count > 1 && !validateItem(scan.items[1], savings)) { reason = "bank item failed validation"; return false; }
+  return true;
 }
 
-// F8/menu fill: fill checking to target (Silver $99,900 by default, Standard $14,900 from the menu).
-// Returns what moved (0 = nothing; reason says why). The end balance never passes target, which stays
-// under the tier cap, so the added money stays spendable instead of freezing the account.
+// Stack-0 quantity (BuckMe checking) - NOT the getter, which sums Family Savings too.
+int64_t firstStackQuantity(std::string& reason) {
+  int64_t checking = 0;
+  int64_t savings = 0;
+  if (!stacksQuantity(reason, checking, savings)) return -1;
+  return checking;
+}
+
+// F8/menu fill: fill so checking+savings reaches target (Silver $90,000 total by default, Standard
+// $14,900 total from the menu; see stacksQuantity). Returns what moved (0 = nothing; reason says why).
 long long fillBank(std::string& reason, long long target) {
   if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
   if (target <= 0) target = kSafeTarget;
-  const int64_t checking = firstStackQuantity(reason);
-  if (checking < 0) return 0;   // reason already set
-  if (isOverLimit(checking, target)) { reason = "over the safe limit - press F7 to fix"; return 0; }
-  const long long add = fillAmount(checking, target);
-  if (add == 0) { reason = "BuckMe is at its safe limit (" + formatMoney(target).substr(1) + ")"; return 0; }
+  int64_t checking = 0;
+  int64_t savings = 0;
+  if (!stacksQuantity(reason, checking, savings)) return 0;   // reason already set
+  const int64_t total = checking + savings;
+  if (total > target) { reason = "over the safe limit - press F7 to fix"; return 0; }
+  const long long add = fillAmount(checking, target - savings);
+  if (add == 0) { reason = "BuckMe is at its safe limit (" + formatMoney(target).substr(1) + " total)"; return 0; }
   return changeBank(+add, reason);
 }
 
-// Menu custom add: add the requested amount, clamped so checking never goes over target (see fillBank).
+// Menu custom add: add the requested amount, clamped so checking+savings never passes target (see fillBank).
 long long addCustomBank(long long amount, std::string& reason, long long target) {
   if (!enabled()) { reason = std::string("disabled: ") + gReason; return 0; }
   if (target <= 0) target = kSafeTarget;
-  const int64_t checking = firstStackQuantity(reason);
-  if (checking < 0) return 0;   // reason already set
-  if (isOverLimit(checking, target)) { reason = "over the safe limit - press F7 to fix"; return 0; }
-  const long long add = addAmount(checking, amount, target);
-  if (add == 0) { reason = "BuckMe is at its safe limit (" + formatMoney(target).substr(1) + ")"; return 0; }
+  int64_t checking = 0;
+  int64_t savings = 0;
+  if (!stacksQuantity(reason, checking, savings)) return 0;   // reason already set
+  const int64_t total = checking + savings;
+  if (total > target) { reason = "over the safe limit - press F7 to fix"; return 0; }
+  const long long add = addAmount(checking, amount, target - savings);
+  if (add == 0) { reason = "BuckMe is at its safe limit (" + formatMoney(target).substr(1) + " total)"; return 0; }
   return changeBank(+add, reason);
 }
 

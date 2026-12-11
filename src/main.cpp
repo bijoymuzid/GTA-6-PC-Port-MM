@@ -88,6 +88,17 @@ void handleDecision(const menu::Decision& d) {
     case menu::Action::SetMorning: { std::string r; spawn::setMorning(r); showNotification(r.c_str()); break; }
     case menu::Action::GodModeToggle: { std::string r; spawn::setGodMode(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::ClearWanted: { std::string r; spawn::clearWanted(r); showNotification(r.c_str()); break; }
+    case menu::Action::NeverWantedToggle: { std::string r; spawn::setNeverWanted(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::SetWantedLevel: { std::string r; spawn::setWantedLevel(d.quantity, r); showNotification(r.c_str()); break; }
+    case menu::Action::InfiniteAmmoToggle: { std::string r; spawn::setInfiniteAmmo(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::ExplosiveAmmoToggle: { std::string r; spawn::setExplosiveAmmo(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::OneShotToggle: { std::string r; spawn::setOneShot(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::VehicleGodToggle: { std::string r; spawn::setVehicleGod(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::SetEnginePower: { std::string r; spawn::setEnginePower(d.power, r); showNotification(r.c_str()); break; }
+    case menu::Action::FlipVehicle: { std::string r; spawn::flipVehicle(r); showNotification(r.c_str()); break; }
+    case menu::Action::FixTyres: { std::string r; spawn::fixTyres(r); showNotification(r.c_str()); break; }
+    case menu::Action::DoorsToggle: { std::string r; spawn::setVehicleDoors(d.flag, r); showNotification(r.c_str()); break; }
+    case menu::Action::EngineToggle: { std::string r; spawn::setVehicleEngine(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::LockVehicle: { std::string r; spawn::setVehicleLocked(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::BoostVehicle: { std::string r; spawn::setVehicleBoost(d.flag, r); showNotification(r.c_str()); break; }
     case menu::Action::ClearWeather: { std::string r; spawn::clearWeather(r); showNotification(r.c_str()); break; }
@@ -169,6 +180,8 @@ void scriptMain() {
     if (action != wallet::Action::None) runWalletAction(action);
     // The vehicle the player sits in joins the Vehicles list once (Task 8b); only while the menu is closed.
     if (gModel.screen == menu::Screen::Closed) spawn::watchPlayerVehicle();
+    // Re-apply active pack toggles the game's scripts tend to reset (never wanted, ammo, vehicle god).
+    spawn::applyToggles(gModel.neverWantedOn, gModel.infAmmoOn, gModel.explosiveOn, gModel.oneShotOn, gModel.vehGodOn);
     // While the menu is open the game does not get the keys, and the menu is drawn (after the decision
     // ran, so the Done screen shows the final text on the same frame).
     if (gModel.screen != menu::Screen::Closed) {

@@ -17,7 +17,20 @@ namespace spawn {
   bool setNight(std::string& result);                                  // true = clock set to 23:00
   bool setMorning(std::string& result);                                // true = clock set to 08:00
   bool setGodMode(bool on, std::string& result);                       // true = invincible flag applied
-  bool clearWanted(std::string& result);                               // true = wanted-clear applied (effect judged in-game)
+  bool clearWanted(std::string& result);                               // true = wanted level read back 0 after the clear
+  bool setWantedLevel(int level, std::string& result);                 // 0 = clear; >0 = VI_RAISE to level (applied by the game daemon)
+  bool setNeverWanted(bool on, std::string& result);                   // police-ignore + wanted-disable applied/released
+  bool setInfiniteAmmo(bool on, std::string& result);
+  bool setExplosiveAmmo(bool on, std::string& result);
+  bool setOneShot(bool on, std::string& result);
+  bool setVehicleGod(bool on, std::string& result);                    // invincible flag on the current vehicle
+  bool setEnginePower(float power, std::string& result);               // SET_VEHICLE_CHEAT_POWER_INCREASE on current vehicle
+  bool flipVehicle(std::string& result);                               // upright the current vehicle
+  bool fixTyres(std::string& result);                                  // fix all burst tyres on the current vehicle (read back)
+  bool setVehicleDoors(bool open, std::string& result);                // open/shut every door of the current vehicle
+  bool setVehicleEngine(bool on, std::string& result);
+  // Re-applies active toggle natives for this frame (the game's scripts reset some each tick).
+  void applyToggles(bool neverWanted, bool infAmmo, bool explosive, bool oneShot, bool vehGod);
   bool clearWeather(std::string& result);                              // true = weather cleared
   bool setFrozenTime(bool on, std::string& result);                    // true = clock pause flag applied
   bool setVehicleLocked(bool on, std::string& result);                 // true = door-lock state applied (current vehicle)
